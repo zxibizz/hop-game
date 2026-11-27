@@ -1,6 +1,7 @@
 // The page: screens and input; the rules are in core.js, the drawing in view.js. The shell (window, canvas, sound,
 // saving, updates, languages, settings) comes from kit/.
-import { IN_HUB } from './lang.js';   // first: it puts the words into the page
+import './lang.js';   // first: it puts the words into the page
+import { initNav, toHub, IN_HUB } from './hubnav.js';
 import { VERSION } from './version.js';
 import { t } from './kit/i18n.js';
 import { initShell, makeCanvas, loop, Quality, view as win } from './kit/shell.js';
@@ -157,7 +158,13 @@ on('btnOverHome', showHome);
 const langs = langSheet({ beforeReload: saveProgress });
 const sets = settingsSheet(settings, { save: saveSettings, preview: sfx.tap });
 on('btnLang', () => langs.open());
-$('btnHub').hidden = !IN_HUB;   // a button back to the hub when opened inside it
+// opened inside the hub: a button back to it (a step back in the history when the hub is the page before, so that
+// "back" in the hub does not lead into the game again)
+$('btnHub').hidden = !IN_HUB;
+$('btnHub').addEventListener('click', (e) => { e.preventDefault(); toHub(); });
+// the phone's "back" (hubnav.js): in a run — the pause (nothing in the pause or on the result card), on the home
+// screen — out to the hub
+initNav({ inside: () => mode !== 'home', back: () => pause() });
 on('btnSet', () => sets.open());
 on('btnPauseSet', () => sets.open());
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
