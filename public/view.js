@@ -68,7 +68,7 @@ export function drawFrog(ctx, { vy = 0, since = 1, face = 1 } = {}) {
 }
 
 export function createView() {
-  let px = 1, ox = 0, Hp = 0, Wp = 0, cam = 0, viewH = 0;
+  let px = 1, ox = 0, Hp = 0, Wp = 0, cam = 0, viewH = 0, foeLook = 'beetle';
   const parts = [];
   const X = (u) => ox + u * px, Y = (y) => Hp - (y - cam) * px;
   const at = (ctx, x, y) => ctx.setTransform(px, 0, 0, px, X(x), Y(y));
@@ -226,7 +226,7 @@ export function createView() {
       if (s > 1.2) return;
       x = f.dx + f.dir * s * 4; y = f.dy + s * 3 - s * s * 14; rot = f.dir * s * 9; alpha = 1 - s / 1.2;
     }
-    const kind = biomeOf(f.y0).foe, flap = Math.sin(t * 30 + f.ph);
+    const kind = foeLook, flap = Math.sin(t * 30 + f.ph);
     at(ctx, x, y);
     ctx.rotate(rot);
     ctx.globalAlpha = alpha;
@@ -380,8 +380,9 @@ export function createView() {
     const lo = cam - 2, hi = cam + viewH + 2;
     for (const p of g.plats) if (p.type !== GROUND && p.y > lo && p.y < hi) platform(ctx, p, g.t);
     for (const s of g.items) if (s.y > lo && s.y < hi) (s.kind === 'star' || !s.kind ? star : bonus)(ctx, s, g.t);
+    foeLook = biomeOf(cam + viewH / 2).foe;   // the world on the screen, the same as the backdrop's
     for (const f of g.foes) if (f.y0 > lo && f.y0 < hi + 3) foe(ctx, f, g.t);
-    if (g.hero.fly === 'rocket' && Math.random() < 0.6) spark(g.hero.x - 0.55 * g.hero.face, g.hero.y - 0.4, 1, '#ffb347', 2);
+    if (g.hero.fly === 'rocket' && Math.random() < dt * 36) spark(g.hero.x - 0.55 * g.hero.face, g.hero.y - 0.4, 1, '#ffb347', 2);   // (none in a pause: dt is 0)
     for (let i = parts.length - 1; i >= 0; i--) {
       const q = parts[i];
       q.life += dt;

@@ -45,6 +45,13 @@ export function foeFits(x, near) {
   }
   return true;
 }
+// A spare platform (type, x, y) too near a beetle at (fx, fy): one a bounce off it reaches the beetle from (below it,
+// within REACH_UP, and not across by FOE_GAP + SWAY — a frail leaf gives no bounce), or one right next to it.
+export function spareNear(type, x, y, fx, fy) {
+  const dx = Math.abs(wrapDx(x, fx));
+  if (type !== FRAIL && y < fy && y > fy - REACH_UP && dx < FOE_GAP + SWAY) return true;
+  return Math.abs(y - fy) < 3 && dx < 2.2;
+}
 const FOLLOW = 18, HOLD_REACH = 0.8, REACH = 5, CAM0 = -2.2, AHEAD = 34, MAGNET_R = 5, MAGNET_V = 16;
 export const LEAF = 'leaf', MOVE = 'move', FRAIL = 'frail', ONCE = 'once', GROUND = 'ground';
 
@@ -100,7 +107,7 @@ export class Game {
     while (this.gen.y < this.cam + AHEAD) this.next();
     const low = this.cam - 4;
     while (this.plats.length && this.plats[0].y < low) this.plats.shift();
-    if (this.items.length && this.items[0].y < low) this.items = this.items.filter((s) => s.y >= low);
+    if (this.items.some((s) => s.y < low)) this.items = this.items.filter((s) => s.y >= low);   // (not in height order)
     while (this.foes.length && this.foes[0].y0 < low) this.foes.shift();
   }
 
@@ -147,7 +154,7 @@ export class Game {
       const tries = [wrapX(g.x + wrapDx(p.x0, g.x) / 2 + W / 2)];
       for (let k = 0; k < 8; k++) tries.push(r() * W);
       const fx = tries.find((x) => foeFits(x, near));
-      if (fx !== undefined && !this.plats.some((q) => !q.path && Math.abs(q.y - fy) < 3 && Math.abs(wrapDx(q.x0, fx)) < 2.2)) {
+      if (fx !== undefined && !this.plats.some((q) => !q.path && spareNear(q.type, q.x0, q.y, fx, fy))) {
         foe = { x0: fx, y0: fy, ph: r() * Math.PI * 2, dead: false, deadAt: 0, dir: 1 };
         this.foes.push(foe);
       }
@@ -163,9 +170,9 @@ export class Game {
       let xx = 0;
       for (let tries = 0; tries < 8; tries++) {
         xx = ww / 2 + r() * (W - ww);
-        if (Math.abs(xx - g.x) > 2.2 && Math.abs(xx - p.x0) > 2.2 && !this.nearFoe(xx, yy)) break;
+        if (Math.abs(xx - g.x) > 2.2 && Math.abs(xx - p.x0) > 2.2 && !this.nearFoe(type, xx, yy)) break;
       }
-      if (this.nearFoe(xx, yy)) continue;   // no room for it
+      if (this.nearFoe(type, xx, yy)) continue;   // no room for it
       this.plats.push({ type, x: xx, x0: xx, y: yy, w: ww, path: false, hitAt: -9, broken: false });
       if (type === LEAF && r() < 0.3) this.items.push({ kind: 'star', x: xx, y: yy + 1.7, taken: false, at: 0 });
     }
@@ -187,11 +194,8 @@ export class Game {
     g.y = y; g.x = p.x0; g.type = p.type; g.n++;
   }
 
-  nearFoe(x, y) {
-    for (let i = this.foes.length - 1; i >= 0 && this.foes[i].y0 > y - 4; i--) {
-      const f = this.foes[i];
-      if (Math.abs(y - f.y0) < 3 && Math.abs(wrapDx(x, f.x0)) < 2.2) return true;
-    }
+  nearFoe(type, x, y) {
+    for (let i = this.foes.length - 1; i >= 0 && this.foes[i].y0 > y - 4; i--) if (spareNear(type, x, y, this.foes[i].x0, this.foes[i].y0)) return true;
     return false;
   }
 
@@ -286,6 +290,7 @@ export class Game {
       if (h.vy < 0 && y0 > fy - 0.15) {   // from above: squashed, and a bounce off it
         this.knock(f, dx, 'stomp');
         h.vy = JUMP; h.landAt = t;
+        h.combo = fy > h.lastY + 0.01 ? h.combo + 1 : 0; h.lastY = fy;
         this.squashed++;
         continue;
       }

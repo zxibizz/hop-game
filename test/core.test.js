@@ -150,7 +150,12 @@ test('world: a beetle never hangs near the sure path — far from every platform
         assert.ok(Math.abs(d) + amp + ampA < W / 2, 'the way between goes one way round');
         assert.ok(!(Math.sign(along) === Math.sign(d) && Math.abs(along) <= Math.abs(d)), `seed ${seed}: a beetle over the way up`);
       }
-      for (const p of all) if (!p.path && Math.abs(p.y - f.y0) < 3) assert.ok(Math.abs(wrapDx(p.x0, f.x0)) >= 2.2, `seed ${seed}: a leaf next to a beetle`);
+      for (const p of all) {
+        if (p.path) continue;
+        const dx = Math.abs(wrapDx(p.x0, f.x0));
+        if (Math.abs(p.y - f.y0) < 3) assert.ok(dx >= 2.2, `seed ${seed}: a leaf next to a beetle`);
+        if (p.type !== FRAIL && p.y < f.y0 && p.y > f.y0 - REACH_UP) assert.ok(dx >= FOE_GAP + SWAY, `seed ${seed}: a spare leaf ${dx.toFixed(2)} under a beetle, ${(f.y0 - p.y).toFixed(1)} below`);
+      }
       n++;
     }
     assert.ok(!foes.some((f) => f.y0 < 110), 'no beetles low down');
@@ -254,6 +259,14 @@ test('rules: flights carry the hero up through everything, a rocket further than
   };
   const prop = rise('prop'), rocket = rise('rocket');
   assert.ok(prop > 30 && rocket > 80 && rocket > prop * 2, `prop ${prop}, rocket ${rocket}`);
+});
+
+test('rules: a stomp counts as a landing — the combo and the last height go on from the beetle', () => {
+  const g = bare();
+  g.foes.push({ x0: W / 2, y0: 4, ph: 0, dead: false });
+  Object.assign(g.hero, { y: 8, vy: 0, lastY: 0, combo: 2 });
+  run(g, 0.6);
+  assert.ok(g.hero.lastY > 3.5 && g.hero.combo === 3);
 });
 
 test('rules: the magnet pulls stars in for a while', () => {
