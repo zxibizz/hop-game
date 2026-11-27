@@ -16,7 +16,7 @@ import { Game, STEP, W } from './core.js';
 import { createView } from './view.js';
 import { sfx } from './sounds.js';
 import { BIOMES, biomeOf } from './biomes.js';
-import { HEROES, heroOf, heroPicture } from './heroes.js';
+import { HEROES, heroPicture } from './heroes.js';
 
 addIcons({
   trophy: 'M19 5h-2V3H7v2H5a2 2 0 0 0-2 2v1c0 2.55 1.92 4.63 4.39 4.94A5 5 0 0 0 11 15.9V19H7v2h10v-2h-4v-3.1a5 5 0 0 0 3.61-2.96C19.08 12.63 21 10.55 21 8V7a2 2 0 0 0-2-2zM5 8V7h2v3.82C5.84 10.4 5 9.3 5 8zm14 0c0 1.3-.84 2.4-2 2.82V7h2z',
@@ -146,11 +146,17 @@ const tiltRow = CAN_TILT ? switchRow('tilt', t('a11y.tilt'), () => settings.tilt
   settings.tilt = v; saveSettings();
   if (!v) { listenTilt(false); return; }
   askTilt().then((ok) => {
-    if (!ok) { settings.tilt = false; saveSettings(); tiltRow.querySelector('.sw').sync(); return; }
+    if (!settings.tilt) return;   // switched off again meanwhile
+    if (!ok) { tiltRefused(); return; }
     listenTilt(true);
   });
 }) : null;
 if (!CAN_TILT) settings.tilt = false;
+// the phone said no: the setting goes off (and the swipe hint comes back)
+function tiltRefused() {
+  settings.tilt = false; saveSettings(); listenTilt(false);
+  if (tiltRow) tiltRow.querySelector('.sw').sync();
+}
 
 // ---------- heroes: bought with the stars of the runs ----------
 const heroesSheet = sheet('heroesSheet', { label: t('heroes'), cls: 'heroes-sheet' });
@@ -210,7 +216,7 @@ function startGame() {
   mode = 'play'; game = new Game(newSeed()); acc = 0; hint = 0; drag = null; best0 = progress.best; shown = { score: -1, stars: -1 };
   view.clear(); holdKeys(); hud();
   muffleMusic(false);
-  if (settings.tilt) askTilt().then((ok) => listenTilt(ok));   // (the tap on play: iPhones ask again on every visit)
+  if (settings.tilt) askTilt().then((ok) => { if (!settings.tilt) return; if (ok) listenTilt(true); else tiltRefused(); });   // (the tap on play: iPhones ask again on every visit)
   show(null);
 }
 function bank() {   // the run's result goes into the save, once

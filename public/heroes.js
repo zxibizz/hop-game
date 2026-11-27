@@ -1,12 +1,18 @@
 // The heroes, bought with stars on the home screen. Only how they look differs: the rules are the same for all.
 // Each is drawn with its feet at the origin, in field units (y down, so up is negative), about 1.5 wide and 1.3 tall
-// (the gear in view.js — a cap at -1.32, the bubble — fits them all). pose: vy (up is positive), since — seconds
+// (the bunny's ears up to 1.55; the gear in view.js — a cap at -1.32, the bubble — fits them all). pose: vy (up is positive), since — seconds
 // since the last bounce, face — −1 or 1, t — the time, for blinking lights and the like.
 // To add a hero: one more entry here (its name in public/lang/*.js under hero.<id>), nothing else counts them.
 import { JUMP } from './core.js';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+// a rounded rectangle as a path (ctx.roundRect is missing on older iPads)
+function rrect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+}
 
 function eyes(ctx, y, gap, r, rise, ink = '#1d2433') {
   for (const s of [-1, 1]) {
@@ -117,9 +123,9 @@ function bunny(ctx, { rise, k }) {
   for (const s of [-1, 1]) {
     ctx.save(); ctx.translate(s * 0.2, -0.95); ctx.rotate(s * 0.12 + lean * 0.4 * s);
     ctx.fillStyle = '#f4f0f8';
-    ctx.beginPath(); ctx.ellipse(0, -0.35, 0.13, 0.4, 0, 0, TAU); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(0, -0.27, 0.13, 0.31, 0, 0, TAU); ctx.fill(); ctx.stroke();
     ctx.fillStyle = '#ffc2d1';
-    ctx.beginPath(); ctx.ellipse(0, -0.35, 0.06, 0.28, 0, 0, TAU); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(0, -0.27, 0.06, 0.21, 0, 0, TAU); ctx.fill();
     ctx.restore();
   }
   ctx.fillStyle = '#f4f0f8';
@@ -143,17 +149,17 @@ function robot(ctx, { rise, k, t }) {
   ctx.stroke();
   ctx.lineWidth = 0.075; ctx.strokeStyle = '#3c4a66';
   ctx.fillStyle = '#6c7a96';
-  ctx.beginPath(); ctx.roundRect(-0.28, leg - 0.04, 0.56, 0.12, 0.05); ctx.fill(); ctx.stroke();
+  rrect(ctx, -0.28, leg - 0.04, 0.56, 0.12, 0.05); ctx.fill(); ctx.stroke();
   // body
   ctx.fillStyle = '#a9c4e8';
-  ctx.beginPath(); ctx.roundRect(-0.55, -1.02, 1.1, 0.9, 0.22); ctx.fill(); ctx.stroke();
+  rrect(ctx, -0.55, -1.02, 1.1, 0.9, 0.22); ctx.fill(); ctx.stroke();
   // antenna with a blinking light
   ctx.beginPath(); ctx.moveTo(0, -1.02); ctx.lineTo(0, -1.22); ctx.stroke();
   ctx.fillStyle = Math.sin(t * 5) > 0 ? '#ff5a5a' : '#ffd23f';
   ctx.beginPath(); ctx.arc(0, -1.26, 0.08, 0, TAU); ctx.fill(); ctx.stroke();
   // a screen face
   ctx.fillStyle = '#1f2b44';
-  ctx.beginPath(); ctx.roundRect(-0.4, -0.88, 0.8, 0.5, 0.14); ctx.fill();
+  rrect(ctx, -0.4, -0.88, 0.8, 0.5, 0.14); ctx.fill();
   ctx.fillStyle = '#7dffd0';
   const blink = (t % 3.2) < 0.12 ? 0.02 : 0.1;
   for (const s of [-1, 1]) { ctx.beginPath(); ctx.ellipse(s * 0.17 + 0.03, -0.68 - 0.03 * rise, 0.08, blink, 0, 0, TAU); ctx.fill(); }
@@ -189,8 +195,8 @@ export function drawHero(ctx, id, { vy = 0, since = 1, face = 1, t = 0 } = {}) {
 export function heroPicture(id, size) {
   const cv = document.createElement('canvas');
   cv.width = cv.height = size;
-  const ctx = cv.getContext('2d'), u = size / 1.9;
-  ctx.setTransform(u, 0, 0, u, size / 2, size * 0.86);
+  const ctx = cv.getContext('2d'), u = size / 2.05;
+  ctx.setTransform(u, 0, 0, u, size / 2, size * 0.88);
   drawHero(ctx, id, { since: 1, t: 1 });
   return cv.toDataURL('image/png');
 }

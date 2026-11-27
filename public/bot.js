@@ -1,9 +1,10 @@
 // A player for the tests and the browser checks (?bot): it climbs the sure path one platform at a time and goes where
 // that platform will be when it gets there. It proves that a generated world can be climbed: the path never asks for
 // a frail leaf, and a beetle never hangs between two platforms of the path that follow each other.
-import { W, G, JUMP, BONUS, platX, wrapDx } from './core.js';
+import { W, G, JUMP, BONUS, MELT, MELT_T, platX, wrapDx } from './core.js';
 
-const usable = (p) => p.path && !p.broken && !p.gone;
+// (a cloud that will have melted before the bot can come down on it does not count)
+const usable = (p, t) => p.path && !p.broken && !p.gone && !(p.type === MELT && p.meltAt !== undefined && t - p.meltAt > MELT_T - 1.1);
 
 export function botSteer(game) {
   const h = game.hero;
@@ -14,12 +15,12 @@ export function botSteer(game) {
   if (vy > 0) {   // rising: the next platform of the path above the one it bounced off
     const limit = y + (vy * vy) / (2 * G) - 0.2;
     for (const p of game.plats) {
-      if (usable(p) && p.y > h.lastY + 0.01 && p.y > (h.fly ? y : -Infinity) && p.y < limit && (!target || p.y < target.y)) target = p;
+      if (usable(p, game.t) && p.y > h.lastY + 0.01 && p.y > (h.fly ? y : -Infinity) && p.y < limit && (!target || p.y < target.y)) target = p;
     }
   }
   if (!target) {   // falling: the nearest one below
     for (const p of game.plats) {
-      if (usable(p) && p.y < y - 0.02 && (!target || p.y > target.y)) target = p;
+      if (usable(p, game.t) && p.y < y - 0.02 && (!target || p.y > target.y)) target = p;
     }
   }
   if (!target) return;

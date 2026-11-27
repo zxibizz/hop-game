@@ -45,6 +45,9 @@ export function foeFits(x, near) {
   }
   return true;
 }
+// how far across from its middle the hero may go off a platform by itself: a moving one's swing, ice's skid
+export const reachOf = (p) => (p.type === MOVE ? p.amp : p.type === ICE ? SLIP_REACH : 0);
+
 // A spare platform (type, x, y) too near a beetle at (fx, fy): one a bounce off it reaches the beetle from (below it,
 // within REACH_UP, and not across by FOE_GAP + SWAY — a frail leaf gives no bounce), or one right next to it.
 export function spareNear(type, x, y, fx, fy) {
@@ -57,6 +60,7 @@ export const LEAF = 'leaf', MOVE = 'move', FRAIL = 'frail', ONCE = 'once', MELT 
 export const MELT_T = 1.4;      // a cloud melts away this long after it is first touched (a bounce takes 1.07 s up and down)
 export const SLIP_V = 7;        // ice: the hero skids on along its way at up to this speed, dying away over SLIP_T
 export const SLIP_T = 0.35;
+export const SLIP_REACH = SLIP_V * SLIP_T;   // how far a skid carries the hero, at most
 export const TILT_REACH = 1.25; // a phone tilted all the way: the hero runs at about full speed
 
 export function rng(seed) {   // mulberry32
@@ -83,6 +87,8 @@ export const platX = (p, t) => (p.type === MOVE ? p.x0 + p.amp * Math.sin(p.ph +
 export const foeAt = (f, t) => [wrapX(f.x0 + SWAY * Math.sin(f.ph + t * 1.7)), f.y0 + 0.15 * Math.sin(f.ph * 2 + t * 2.3)];
 // how hard the world is at a height: 0 at the ground, towards 1 for ever
 export const ease = (y) => y / (y + 500);
+// a platform's width now: a melting cloud shrinks to three quarters (view.js draws it so)
+export const widthOf = (p, t) => (p.type === MELT && p.meltAt !== undefined ? p.w * (1 - 0.25 * Math.min(1, (t - p.meltAt) / MELT_T)) : p.w);
 
 export class Game {
   constructor(seed = 1) {
@@ -115,7 +121,7 @@ export class Game {
     while (this.foes.length && this.foes[0].y0 < low) this.foes.shift();
   }
 
-  // One more platform of the sure path — a leaf, a moving leaf or a leaf that holds once, no further up than MAX_GAP —
+  // One more platform of the sure path — a leaf, a moving leaf, a leaf that holds once, a cloud or ice, no further up than MAX_GAP —
   // and, between it and the one before, what is there to help (spare leaves, low down) or to fool (frail leaves that
   // break) or to dodge (a beetle).
   next() {
@@ -154,9 +160,9 @@ export class Game {
     // reached from (a bounce off any of them reaches its height) and off the short way between any two of them that
     // follow each other (see foeFits)
     let foe = null;
-    if (g.y > 110 && g.n > 2 && g.y > g.noFoe && r() < lerp(0.2, 0.7, d)) {
+    if (g.y > 110 && g.n > 2 && g.y > g.noFoe && r() < lerp(0.25, 0.9, d)) {
       const fy = g.y + gap * (0.42 + r() * 0.16);
-      const near = g.recent.filter((q) => q.y > fy - REACH_UP).concat([{ x0: p.x0, y, amp: p.amp || 0 }]);
+      const near = g.recent.filter((q) => q.y > fy - REACH_UP).concat([{ x0: p.x0, y, amp: reachOf(p) }]);
       const tries = [wrapX(g.x + wrapDx(p.x0, g.x) / 2 + W / 2)];
       for (let k = 0; k < 8; k++) tries.push(r() * W);
       const fx = tries.find((x) => foeFits(x, near));
@@ -195,7 +201,7 @@ export class Game {
       g.lastBonus = kind; g.nextBonus = y + 70 + r() * 90;
     } else if (r() < 0.5) this.items.push({ kind: 'star', x: clamp(p.x0 + (r() - 0.5) * 1.2, 0.5, W - 0.5), y: y + 1.8 + r() * 1.4, taken: false, at: 0 });
     this.plats.push(p);
-    g.recent.push({ x0: p.x0, y, amp: p.amp || 0 });
+    g.recent.push({ x0: p.x0, y, amp: reachOf(p) });
     if (g.recent.length > 6) g.recent.shift();
     g.y = y; g.x = p.x0; g.type = p.type; g.n++;
   }
@@ -227,7 +233,7 @@ export class Game {
     const t = this.t;
     for (const p of this.plats) {
       if (p.type === MOVE) p.x = platX(p, t);
-      else if (p.type === MELT && p.meltAt !== undefined && !p.gone && t - p.meltAt >= MELT_T) p.gone = true;
+      else if (p.type === MELT && p.meltAt !== undefined && !p.gone && t - p.meltAt >= MELT_T) { p.gone = true; p.goneAt = t; }
     }
 
     if (h.hold) h.tx = h.x + h.hold * HOLD_REACH;
@@ -257,7 +263,7 @@ export class Game {
     if (!h.fly && h.vy < 0) {
       for (const p of this.plats) {
         if (p.broken || p.gone || y0 < p.y || h.y >= p.y) continue;
-        if (p.type !== GROUND && Math.abs(wrapDx(h.x, p.x)) > p.w / 2 + FOOT) continue;
+        if (p.type !== GROUND && Math.abs(wrapDx(h.x, p.x)) > widthOf(p, t) / 2 + FOOT) continue;
         p.hitAt = t;
         if (p.type === FRAIL) {   // it breaks under the hero, with no bounce
           p.broken = true;
@@ -270,7 +276,7 @@ export class Game {
         h.combo = p.y > h.lastY + 0.01 ? h.combo + 1 : 0;
         h.lastY = p.y; h.landAt = t;
         if (sprung) p.sprungAt = t;
-        if (p.type === ONCE) p.gone = true;   // it holds once, then it is gone
+        if (p.type === ONCE) { p.gone = true; p.goneAt = t; }   // it holds once, then it is gone
         else if (p.type === MELT && p.meltAt === undefined) p.meltAt = t;   // it starts melting
         else if (p.type === ICE) {   // the hero skids on the way it was going (or the way it faces)
           const dir = Math.abs(h.vx) > 1 ? Math.sign(h.vx) : h.face;

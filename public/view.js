@@ -2,7 +2,7 @@
 // beetles and the frog. Everything behind is pale and soft, everything of the game is saturated with a dark outline:
 // what one can stand on, take or must dodge is never mistaken for the backdrop. Nothing is cached yet: a frame is a
 // few dozen shapes.
-import { W, MOVE, FRAIL, ONCE, MELT, ICE, MELT_T, GROUND, JUMP, foeAt } from './core.js';
+import { W, MOVE, FRAIL, ONCE, MELT, ICE, MELT_T, GROUND, foeAt } from './core.js';
 import { drawBackdrop, biomeOf } from './biomes.js';
 import { drawHero } from './heroes.js';
 
@@ -134,12 +134,13 @@ export function createView() {
   }
   function platform(ctx, p, t) {
     const [fill, edge, light] = LOOK[p.type] || LOOK.leaf, h = 0.42, since = t - p.hitAt;
-    if (p.gone) {   // a leaf that held once puffs away
-      if (since > 0.35) return;
-      const k = since / 0.35;
+    if (p.gone) {   // a leaf that held once, or a cloud that melted, puffs away
+      const gone = t - (p.goneAt ?? p.hitAt);
+      if (gone > 0.35) return;
+      const k = gone / 0.35, w0 = p.type === MELT ? p.w * 0.75 : p.w;
       at(ctx, p.x, p.y);
       ctx.globalAlpha = 1 - k; ctx.scale(1 + k * 0.5, 1 + k * 0.5);
-      pill(ctx, -p.w / 2, 0, p.w, h); ctx.fillStyle = light; ctx.fill();
+      pill(ctx, -w0 / 2, 0, w0, h); ctx.fillStyle = light; ctx.fill();
       ctx.globalAlpha = 1;
       return;
     }
@@ -159,7 +160,7 @@ export function createView() {
     if (p.type === MELT) {   // melting: it shrinks and pales, and blinks in its last moments
       const m = p.meltAt === undefined ? 0 : (t - p.meltAt) / MELT_T;
       if (m > 0.65 && Math.sin(t * 40) < 0) ctx.globalAlpha = 0.45;
-      ctx.scale(1 - m * 0.25, 1 - m * 0.35);
+      ctx.scale(1 - m * 0.25, 1 - m * 0.35);   // (its width the same as core.js widthOf)
       cloudPlat(ctx, p.w, m);
       ctx.fillStyle = fill; ctx.fill();
       ctx.strokeStyle = edge; ctx.lineWidth = 0.08; ctx.lineJoin = 'round'; ctx.stroke();

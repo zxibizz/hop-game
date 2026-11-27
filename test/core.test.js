@@ -143,7 +143,8 @@ test('world: a beetle never hangs near the sure path — far from every platform
       const near = path.slice(0, i + 1).filter((p) => p.y > f.y0 - REACH_UP);
       for (let k = 0; k < near.length; k++) {
         const q = near[k];
-        const amp = q.type === MOVE ? q.amp : 0, ampA = k && near[k - 1].type === MOVE ? near[k - 1].amp : 0;
+        const reach = (r) => (r.type === MOVE ? r.amp : r.type === ICE ? SLIP_V * SLIP_T : 0);
+        const amp = reach(q), ampA = k ? reach(near[k - 1]) : 0;
         assert.ok(Math.abs(wrapDx(f.x0, q.x0)) - amp >= FOE_GAP + SWAY - 1e-9, `seed ${seed}: a beetle ${wrapDx(f.x0, q.x0).toFixed(2)} from the path at ${q.y.toFixed(1)}`);
         if (k === 0) continue;
         const d = wrapDx(q.x0, near[k - 1].x0), along = wrapDx(f.x0, near[k - 1].x0);
@@ -227,6 +228,15 @@ test('rules: ice — the hero skids on the way it was going, the finger can stil
   const x1 = g.hero.x;
   run(g, 2, () => { g.hero.tx = x1; });   // a finger holding it in place
   assert.ok(Math.abs(g.hero.x - x1) < 0.3);
+});
+
+test('rules: a melting cloud holds only as wide as it is drawn', () => {
+  const g = bare();
+  g.plats[0].type = MELT; g.plats[0].meltAt = 0;
+  Object.assign(g.hero, { x: W / 2 + 1.5 + 0.3, tx: W / 2 + 1.5 + 0.3, y: 1, vy: 0 });   // over the edge of the whole width
+  g.t = MELT_T * 0.9;
+  run(g, 0.3);
+  assert.equal(g.plats[0].hitAt, -9, 'it fell past the shrunken cloud');
 });
 
 test('rules: tilt — the hero runs the way the phone leans, a held key wins', () => {

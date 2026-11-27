@@ -131,13 +131,14 @@ def main():
         c.ok(page.evaluate("JSON.parse(localStorage.getItem('hop.settings')).v.tilt") is True, 'tilt: switched on and saved')
         page.keyboard.press('Escape')
         page.click('#btnPlay'); page.wait_for_timeout(300)
-        x0 = page.evaluate('__hop.game.hero.x')
-        for _ in range(6):
+        x0, dx = page.evaluate('__hop.game.hero.x'), 0
+        for _ in range(6):   # (small steps added up: more than half the field in all would read the wrong way round)
             page.evaluate("window.dispatchEvent(Object.assign(new Event('deviceorientation'), { alpha: 0, beta: 10, gamma: 18 }))")
             page.wait_for_timeout(50)
-        x1 = page.evaluate('__hop.game.hero.x')
+            x1 = page.evaluate('__hop.game.hero.x')
+            dx += ((x1 - x0 + 4.5) % 9) - 4.5; x0 = x1
         tv = page.evaluate('__hop.game.hero.tilt')
-        c.ok(tv is not None and tv > 0.8 and ((x1 - x0) % 9) > 1, f'tilt: leaning right sends the hero right (tilt {tv}, moved {(x1 - x0) % 9:.2f})')
+        c.ok(tv is not None and tv > 0.8 and dx > 1, f'tilt: leaning right sends the hero right (tilt {tv}, moved {dx:.2f})')
         ctx.close()
 
         for name, w, hh in [('phone-side', 844, 390), ('tablet', 820, 1180), ('small', 320, 568)]:
