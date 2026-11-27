@@ -4,6 +4,8 @@
 - left alone on a fixed seed the hero falls: the card shows the score, the record and the stars are saved and shown
   on the home screen after a reload;
 - the bot (?bot) climbs for a while with no errors; pause stops the world;
+- every world (biomes.js) is drawn: the hero is moved up through all of them, a screenshot in each, the beetles and
+  bonuses there are drawn with no errors;
 - the field fits phones upright and on their side and a tablet.
 The shell itself (offline, update, iPhone window, languages) is checked by game-kit's e2e/shell.py.
 Screenshots: ~/tmp/e2e/hop/.
@@ -74,6 +76,20 @@ def main():
             page.screenshot(path=str(OUT / f'bot-{k}.png'))
         h = page.evaluate('__hop.game.height')
         c.ok(page.evaluate('__hop.mode') == 'play' and h > 80, f'the bot climbs: {h:.0f} in half a minute')
+
+        # every world: up through all of them (only up — the world below the screen is gone), the bubble on
+        ids = page.evaluate("import('./biomes.js').then((m) => [m.BIOMES.map((b) => b.id), m.SPAN])")
+        seen = {'foes': 0, 'bonuses': 0}
+        for i, name in enumerate(ids[0]):
+            y = max(h + 10, i * ids[1] + 45)
+            page.evaluate('''(y) => { const g = __hop.game; Object.assign(g.hero, { y, vy: 0, lastY: y - 20, shield: true });
+              g.cam = y - 8.5; g.height = Math.max(g.height, y); g.fill(); }''', y)
+            page.wait_for_timeout(1500)
+            page.screenshot(path=str(OUT / f'world-{i}-{name}.png'))
+            n = page.evaluate('[__hop.game.foes.length, __hop.game.items.filter((s) => s.kind !== "star").length]')
+            seen['foes'] += n[0]; seen['bonuses'] += n[1]
+            h = page.evaluate('__hop.game.height')
+        c.ok(page.evaluate('__hop.mode') == 'play', f'all {len(ids[0])} worlds drawn, still playing ({seen["foes"]} beetles, {seen["bonuses"]} bonuses on the way)')
         ctx.close()
 
         for name, w, hh in [('phone-side', 844, 390), ('tablet', 820, 1180), ('small', 320, 568)]:

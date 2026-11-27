@@ -2,18 +2,51 @@
 // left and right; the field wraps around its sides; the camera only goes up, and falling below it ends the run.
 // Everything is in field units (the field is W wide, the hero about one unit) and runs in fixed steps of STEP
 // seconds from a seeded generator, so a run is the same on every device and can be played by a bot in the tests.
+//
+// The world is a sure path — platforms the hero can always climb, never more than MAX_GAP apart — with what helps
+// (spare leaves low down, mushrooms, bonuses, stars) and what gets in the way (frail leaves, beetles) around it.
+// A beetle hangs in a gap of the path on the far side of the field from both its ends, so the way up never has to go
+// through it; landing on one from above squashes it, touching it any other way ends the run (a bubble saves once).
 export const W = 9;
 export const STEP = 1 / 120;
 export const G = 40;            // gravity, units/s²
 export const JUMP = 21.5;       // the speed of a bounce
-export const SPRING_V = 37;     // … and of a bounce off a mushroom
+export const SPRING_V = 37;     // … and of a bounce off a mushroom or out of the bubble
 export const JUMP_H = (JUMP * JUMP) / (2 * G);
 export const MAX_GAP = JUMP_H * 0.85;   // the next platform of the sure path is never further up than this
 export const LEAD = 8.5;        // the hero is never higher than this above the bottom of the screen
 export const FOOT = 0.35;       // half of the hero's footing
 export const VMAX = 22;         // how fast the hero follows the finger, units/s
-const FOLLOW = 18, HOLD_REACH = 0.8, REACH = 5, CAM0 = -2.2, AHEAD = 34;
-export const LEAF = 'leaf', MOVE = 'move', FRAIL = 'frail', GROUND = 'ground';
+export const FOE_GAP = 2.5;     // a beetle is at least this far (plus its sway) across from the platforms near it, centre
+                                // to centre: half the widest leaf, the hero's footing, half the hero and half a beetle
+export const SWAY = 0.35;       // how far a beetle sways about its place
+// the bonuses: flights carry the hero up at v for dur seconds through everything; the bubble saves once; the magnet
+// pulls the stars in for dur seconds
+export const BONUS = {
+  prop: { v: 17, dur: 2.2, w: 3 },
+  rocket: { v: 30, dur: 3, w: 1.5 },
+  shield: { w: 3 },
+  magnet: { dur: 10, w: 2.5 },
+};
+export const REACH_UP = JUMP_H + 2.2;   // a beetle this far above a platform can be met by a bounce off it
+// A beetle at x is clear of the platforms of the path in `near` (bottom to top; a moving one is its whole swing, x0 ±
+// amp): far from each, and off the short way between any two that follow each other. The way between is the same for
+// every pair of points of the two (so one check of their middles holds for all) unless it can go either way round —
+// then no beetle.
+export function foeFits(x, near) {
+  const far = FOE_GAP + SWAY;
+  for (let i = 0; i < near.length; i++) {
+    const q = near[i], amp = q.amp || 0;
+    if (Math.abs(wrapDx(x, q.x0)) - amp < far) return false;
+    if (i === 0) continue;
+    const a = near[i - 1], d = wrapDx(q.x0, a.x0), along = wrapDx(x, a.x0);
+    if (Math.abs(d) + amp + (a.amp || 0) >= W / 2 - 0.2) return false;
+    if (Math.sign(along) === Math.sign(d) && Math.abs(along) <= Math.abs(d)) return false;
+  }
+  return true;
+}
+const FOLLOW = 18, HOLD_REACH = 0.8, REACH = 5, CAM0 = -2.2, AHEAD = 34, MAGNET_R = 5, MAGNET_V = 16;
+export const LEAF = 'leaf', MOVE = 'move', FRAIL = 'frail', ONCE = 'once', GROUND = 'ground';
 
 export function rng(seed) {   // mulberry32
   let a = seed >>> 0;
@@ -27,6 +60,7 @@ export function rng(seed) {   // mulberry32
 }
 const lerp = (a, b, k) => a + (b - a) * k;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+const wrapX = (x) => ((x % W) + W) % W;
 // a − b the short way around the field, in (−W/2, W/2]
 export function wrapDx(a, b) {
   let d = (a - b) % W;
@@ -35,6 +69,7 @@ export function wrapDx(a, b) {
 }
 // where a platform is at time t (a moving one swings around x0)
 export const platX = (p, t) => (p.type === MOVE ? p.x0 + p.amp * Math.sin(p.ph + t * p.om) : p.x);
+export const foeAt = (f, t) => [wrapX(f.x0 + SWAY * Math.sin(f.ph + t * 1.7)), f.y0 + 0.15 * Math.sin(f.ph * 2 + t * 2.3)];
 // how hard the world is at a height: 0 at the ground, towards 1 for ever
 export const ease = (y) => y / (y + 500);
 
@@ -46,14 +81,17 @@ export class Game {
     this.cam = CAM0;        // the bottom of the screen
     this.height = 0;        // the highest the hero has been: the score
     this.stars = 0;
+    this.squashed = 0;
     this.over = false;
     this.overT = 0;
     this.steered = false;
-    this.hero = { x: W / 2, y: 0, vx: 0, vy: JUMP, tx: W / 2, face: 1, landAt: 0, lastY: 0, combo: 0, hold: 0 };
+    this.hero = { x: W / 2, y: 0, vx: 0, vy: JUMP, tx: W / 2, face: 1, landAt: 0, lastY: 0, combo: 0, hold: 0,
+      fly: null, flyUntil: 0, flyAt: 0, shield: false, magnetUntil: 0, safeUntil: 0 };
     this.plats = [{ type: GROUND, x: W / 2, x0: W / 2, y: 0, w: W * 3, path: true, hitAt: -9 }];
-    this.items = [];        // stars
+    this.items = [];        // stars and bonuses
+    this.foes = [];
     this.events = [];       // for the page: sounds and sparks; it empties the list every frame
-    this.gen = { y: 0, x: W / 2, n: 0, pattern: 'steps', side: 1 };
+    this.gen = { y: 0, x: W / 2, n: 0, type: GROUND, pattern: 'steps', side: 1, nextBonus: 40, lastBonus: null, noFoe: 0, recent: [] };
     this.fill();
   }
 
@@ -62,11 +100,13 @@ export class Game {
     while (this.gen.y < this.cam + AHEAD) this.next();
     const low = this.cam - 4;
     while (this.plats.length && this.plats[0].y < low) this.plats.shift();
-    while (this.items.length && this.items[0].y < low) this.items.shift();
+    if (this.items.length && this.items[0].y < low) this.items = this.items.filter((s) => s.y >= low);
+    while (this.foes.length && this.foes[0].y0 < low) this.foes.shift();
   }
 
-  // One more platform of the sure path — a leaf or a moving leaf no further up than MAX_GAP — and, between it and
-  // the one before, what is there to help (spare leaves, low down) or to fool (frail leaves that break).
+  // One more platform of the sure path — a leaf, a moving leaf or a leaf that holds once, no further up than MAX_GAP —
+  // and, between it and the one before, what is there to help (spare leaves, low down) or to fool (frail leaves that
+  // break) or to dodge (a beetle).
   next() {
     const g = this.gen, r = this.rand, d = ease(g.y), tough = Math.log2(1 + g.y / 2500);
     if (g.n % 10 === 0) {
@@ -96,6 +136,21 @@ export class Game {
       p.om = Math.min(11 / p.amp, (0.9 + 1.5 * d + 0.5 * tough) * (0.8 + 0.4 * r()));
       p.ph = r() * Math.PI * 2;
       p.x = platX(p, this.t);
+    } else if (g.y > 90 && r() < lerp(0, 0.4, d)) p.type = ONCE;
+    // a beetle in the gap, where the way up never goes near it: far across from every platform of the path it can be
+    // reached from (a bounce off any of them reaches its height) and off the short way between any two of them that
+    // follow each other (see foeFits)
+    let foe = null;
+    if (g.y > 110 && g.n > 2 && g.y > g.noFoe && r() < lerp(0.2, 0.7, d)) {
+      const fy = g.y + gap * (0.42 + r() * 0.16);
+      const near = g.recent.filter((q) => q.y > fy - REACH_UP).concat([{ x0: p.x0, y, amp: p.amp || 0 }]);
+      const tries = [wrapX(g.x + wrapDx(p.x0, g.x) / 2 + W / 2)];
+      for (let k = 0; k < 8; k++) tries.push(r() * W);
+      const fx = tries.find((x) => foeFits(x, near));
+      if (fx !== undefined && !this.plats.some((q) => !q.path && Math.abs(q.y - fy) < 3 && Math.abs(wrapDx(q.x0, fx)) < 2.2)) {
+        foe = { x0: fx, y0: fy, ph: r() * Math.PI * 2, dead: false, deadAt: 0, dir: 1 };
+        this.foes.push(foe);
+      }
     }
     // between the two
     let help = r() < lerp(0.7, 0, Math.min(1, d * 2.5)) ? 1 : 0;
@@ -104,22 +159,40 @@ export class Game {
     const m = help + frail;
     for (let k = 1; k <= m; k++) {
       const type = k <= help ? LEAF : FRAIL, ww = type === FRAIL ? w * 0.95 : w;
-      let xx = 0;
-      for (let tries = 0; tries < 6; tries++) {
-        xx = ww / 2 + r() * (W - ww);
-        if (Math.abs(xx - g.x) > 2.2 && Math.abs(xx - p.x0) > 2.2) break;
-      }
       const yy = g.y + (gap * k) / (m + 1);
+      let xx = 0;
+      for (let tries = 0; tries < 8; tries++) {
+        xx = ww / 2 + r() * (W - ww);
+        if (Math.abs(xx - g.x) > 2.2 && Math.abs(xx - p.x0) > 2.2 && !this.nearFoe(xx, yy)) break;
+      }
+      if (this.nearFoe(xx, yy)) continue;   // no room for it
       this.plats.push({ type, x: xx, x0: xx, y: yy, w: ww, path: false, hitAt: -9, broken: false });
-      if (type === LEAF && r() < 0.3) this.items.push({ x: xx, y: yy + 1.7, taken: false, at: 0 });
+      if (type === LEAF && r() < 0.3) this.items.push({ kind: 'star', x: xx, y: yy + 1.7, taken: false, at: 0 });
     }
-    // a mushroom throws the hero far up, along a column of stars
-    if (g.y > 15 && r() < 0.08) {
+    // a mushroom throws the hero far up, along a column of stars (and no beetles up there for a while)
+    if (g.y > 15 && p.type === LEAF && r() < 0.08) {
       p.spring = (r() * 2 - 1) * Math.max(0, w / 2 - 0.5);
-      for (let k = 0; k < 5; k++) this.items.push({ x: p.x0 + p.spring, y: y + 3 + k * 2.4, taken: false, at: 0, free: p.type === MOVE });
-    } else if (r() < 0.5) this.items.push({ x: clamp(p.x0 + (r() - 0.5) * 1.2, 0.5, W - 0.5), y: y + 1.8 + r() * 1.4, taken: false, at: 0 });
+      for (let k = 0; k < 5; k++) this.items.push({ kind: 'star', x: p.x0 + p.spring, y: y + 3 + k * 2.4, taken: false, at: 0 });
+      g.noFoe = y + 22;
+    } else if (y >= g.nextBonus) {   // a bonus over the platform, never the same twice running
+      const kinds = Object.keys(BONUS).filter((k) => k !== g.lastBonus);
+      let pick = r() * kinds.reduce((s, k) => s + BONUS[k].w, 0), kind = kinds[0];
+      for (const k of kinds) { pick -= BONUS[k].w; if (pick < 0) { kind = k; break; } }
+      this.items.push({ kind, x: p.x0, y: y + 1.7, taken: false, at: 0 });
+      g.lastBonus = kind; g.nextBonus = y + 70 + r() * 90;
+    } else if (r() < 0.5) this.items.push({ kind: 'star', x: clamp(p.x0 + (r() - 0.5) * 1.2, 0.5, W - 0.5), y: y + 1.8 + r() * 1.4, taken: false, at: 0 });
     this.plats.push(p);
-    g.y = y; g.x = p.x0; g.n++;
+    g.recent.push({ x0: p.x0, y, amp: p.amp || 0 });
+    if (g.recent.length > 6) g.recent.shift();
+    g.y = y; g.x = p.x0; g.type = p.type; g.n++;
+  }
+
+  nearFoe(x, y) {
+    for (let i = this.foes.length - 1; i >= 0 && this.foes[i].y0 > y - 4; i--) {
+      const f = this.foes[i];
+      if (Math.abs(y - f.y0) < 3 && Math.abs(wrapDx(x, f.x0)) < 2.2) return true;
+    }
+    return false;
   }
 
   // ---------- input ----------
@@ -141,7 +214,8 @@ export class Game {
       return;
     }
     this.t += STEP;
-    for (const p of this.plats) if (p.type === MOVE) p.x = platX(p, this.t);
+    const t = this.t;
+    for (const p of this.plats) if (p.type === MOVE) p.x = platX(p, t);
 
     if (h.hold) h.tx = h.x + h.hold * HOLD_REACH;
     h.vx = clamp((h.tx - h.x) * FOLLOW, -VMAX, VMAX);
@@ -149,14 +223,23 @@ export class Game {
     if (h.vx > 0.5) h.face = 1; else if (h.vx < -0.5) h.face = -1;
     if (h.x < 0) { h.x += W; h.tx += W; } else if (h.x >= W) { h.x -= W; h.tx -= W; }
 
+    if (h.fly && t >= h.flyUntil) {
+      h.fly = null; h.vy = Math.min(h.vy, JUMP); h.safeUntil = t + 0.6;
+      this.events.push({ type: 'flyEnd', x: h.x, y: h.y });
+    }
     const y0 = h.y;
-    h.vy -= G * STEP;
-    h.y += h.vy * STEP;
-    if (h.vy < 0) {
+    if (h.fly) {
+      h.vy = BONUS[h.fly].v;
+      h.y += h.vy * STEP;
+    } else {
+      h.vy -= G * STEP;
+      h.y += h.vy * STEP;
+    }
+    if (!h.fly && h.vy < 0) {
       for (const p of this.plats) {
-        if (p.broken || y0 < p.y || h.y >= p.y) continue;
+        if (p.broken || p.gone || y0 < p.y || h.y >= p.y) continue;
         if (p.type !== GROUND && Math.abs(wrapDx(h.x, p.x)) > p.w / 2 + FOOT) continue;
-        p.hitAt = this.t;
+        p.hitAt = t;
         if (p.type === FRAIL) {   // it breaks under the hero, with no bounce
           p.broken = true;
           this.events.push({ type: 'break', x: p.x, y: p.y, w: p.w });
@@ -166,24 +249,73 @@ export class Game {
         h.y = p.y;
         h.vy = sprung ? SPRING_V : JUMP;
         h.combo = p.y > h.lastY + 0.01 ? h.combo + 1 : 0;
-        h.lastY = p.y; h.landAt = this.t;
-        if (sprung) p.sprungAt = this.t;
+        h.lastY = p.y; h.landAt = t;
+        if (sprung) p.sprungAt = t;
+        if (p.type === ONCE) p.gone = true;   // it holds once, then it is gone
         this.events.push({ type: sprung ? 'spring' : 'jump', x: h.x, y: p.y, combo: h.combo, kind: p.type });
         break;
       }
     }
+
+    // stars and bonuses
+    const magnet = t < h.magnetUntil, hc = h.y + 0.6;
     for (const s of this.items) {
-      if (s.taken || Math.abs(s.y - (h.y + 0.6)) > 1 || Math.abs(wrapDx(h.x, s.x)) > 0.95) continue;
-      s.taken = true; s.at = this.t; this.stars++;
-      this.events.push({ type: 'star', x: s.x, y: s.y, n: this.stars });
+      if (s.taken) continue;
+      if (magnet && s.kind === 'star') {
+        const dx = wrapDx(h.x, s.x), dy = hc - s.y, dist = Math.hypot(dx, dy);
+        if (dist < MAGNET_R && dist > 0.01) { const k = Math.min(1, (MAGNET_V * STEP) / dist); s.x = wrapX(s.x + dx * k); s.y += dy * k; }
+      }
+      if (Math.abs(s.y - hc) > 1 || Math.abs(wrapDx(h.x, s.x)) > 0.95) continue;
+      s.taken = true; s.at = t;
+      if (s.kind === 'star') { this.stars++; this.events.push({ type: 'star', x: s.x, y: s.y, n: this.stars }); continue; }
+      const b = BONUS[s.kind];
+      if (b.v) { h.fly = s.kind; h.flyUntil = t + b.dur; h.flyAt = t; }
+      else if (s.kind === 'shield') h.shield = true;
+      else if (s.kind === 'magnet') h.magnetUntil = t + b.dur;
+      this.events.push({ type: 'bonus', kind: s.kind, x: s.x, y: s.y });
+    }
+
+    // beetles
+    for (const f of this.foes) {
+      if (f.dead) continue;
+      const [fx, fy] = foeAt(f, t);
+      const dx = wrapDx(h.x, fx);
+      if (Math.abs(dx) > 0.95 || Math.abs(hc - fy) > 1.1) continue;
+      if (h.fly) { this.knock(f, dx, 'knock'); continue; }
+      if (t < h.safeUntil) continue;
+      if (h.vy < 0 && y0 > fy - 0.15) {   // from above: squashed, and a bounce off it
+        this.knock(f, dx, 'stomp');
+        h.vy = JUMP; h.landAt = t;
+        this.squashed++;
+        continue;
+      }
+      if (h.shield) {
+        h.shield = false; h.safeUntil = t + 0.8; h.vy = Math.max(h.vy, JUMP * 0.7);
+        this.knock(f, dx, 'pop');
+        continue;
+      }
+      this.over = true; h.vy = 7;
+      this.events.push({ type: 'hit', x: h.x, y: h.y });
+      return;
     }
 
     if (h.y > this.height) this.height = h.y;
     if (h.y - LEAD > this.cam) { this.cam = h.y - LEAD; this.fill(); }
     if (h.y < this.cam - 1.5) {
-      this.over = true;
-      this.events.push({ type: 'fall', x: h.x, y: h.y });
+      if (h.shield) {   // the bubble bounces the hero back up from the bottom of the screen
+        h.shield = false; h.y = this.cam - 1.5; h.vy = SPRING_V; h.safeUntil = t + 0.8;
+        this.events.push({ type: 'save', x: h.x, y: h.y });
+      } else {
+        this.over = true;
+        this.events.push({ type: 'fall', x: h.x, y: h.y });
+      }
     }
+  }
+
+  knock(f, dx, type) {
+    const [fx, fy] = foeAt(f, this.t);
+    f.dead = true; f.deadAt = this.t; f.dir = dx > 0 ? -1 : 1; f.dx = fx; f.dy = fy;
+    this.events.push({ type, x: fx, y: fy });
   }
 
   get score() { return Math.floor(this.height); }

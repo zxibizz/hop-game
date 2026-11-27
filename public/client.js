@@ -28,7 +28,7 @@ const SENS = 1.3, HOME_HOP = 10;   // the hero moves this many times further tha
 
 // ---------- the game ----------
 // home: the frog bounces on the ground behind the menu; play; pause; over: it has fallen, the card is coming or shown
-let mode = 'home', game = new Game(1), acc = 0, time = 0, hint = 0, shown = { score: -1, stars: -1 }, bot = null;
+let mode = 'home', game = new Game(1), acc = 0, time = 0, whirrAt = 0, hint = 0, shown = { score: -1, stars: -1 }, bot = null;
 const newSeed = () => (query.has('seed') ? Number(query.get('seed')) : Math.floor(Math.random() * 4294967296)) >>> 0;
 if (query.has('bot')) import('./bot.js').then((m) => { bot = m.botSteer; });
 
@@ -63,6 +63,7 @@ function update(dt) {
     }
     game.events.length = 0;
   }
+  if (mode === 'play' && game.hero.fly && time >= whirrAt) { sfx.whirr(game.hero.fly, game.hero.x); whirrAt = time + (game.hero.fly === 'rocket' ? 0.18 : 0.09); }
   if (mode === 'play') {
     hud();
     hint += ((progress.runs < 3 && !game.steered && game.t > 0.8 ? 1 : 0) - hint) * Math.min(1, dt * 6);
