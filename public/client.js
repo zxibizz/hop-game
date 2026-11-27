@@ -12,7 +12,7 @@ import { addIcons } from './kit/icons.js';
 import { $, on, langSheet, settingsSheet, switchRow, sheet, doneButton, anySheetOpen, versionLabel } from './kit/ui.js';
 import { icon } from './kit/icons.js';
 import { perfStrip } from './kit/perf.js';
-import { Game, STEP, W } from './core.js';
+import { Game, STEP, W, leanOf } from './core.js';
 import { createView } from './view.js';
 import { sfx } from './sounds.js';
 import { BIOMES, biomeOf } from './biomes.js';
@@ -122,17 +122,16 @@ document.addEventListener('keydown', (e) => {
 document.addEventListener('keyup', (e) => { if (KEY[e.code]) { keys[KEY[e.code]] = false; holdKeys(); } });
 
 // ---------- tilt (a setting, phones only): the phone leaning left or right steers ----------
-// gamma is the lean to the side of a phone held upright; on its side it is beta, its sign by which way it turned.
-// A few degrees count as none, 30 is full speed, on a curve (gentle near the middle, for small corrections), and the
+// The lean is how far the screen's right edge is below level (core.js leanOf: from the whole pose, not gamma alone).
+// A few degrees count as none, 25 is full speed, on a curve (gentle near the middle, for small corrections), and the
 // readings are smoothed (a hand shakes). iPhones ask the player first, and only from a tap.
 const CAN_TILT = typeof DeviceOrientationEvent !== 'undefined' && matchMedia('(pointer: coarse)').matches;
 const tilt = { v: 0, seen: false, on: false };
 function onTilt(e) {
   if (e.gamma == null || e.beta == null) return;
   tilt.seen = true;
-  const a = screen.orientation ? screen.orientation.angle : (window.orientation || 0);
-  const lean = a === 90 ? e.beta : a === 270 || a === -90 ? -e.beta : a === 180 ? -e.gamma : e.gamma;
-  const DEAD = 4, FULL = 30;
+  const lean = leanOf(e.beta, e.gamma, screen.orientation ? screen.orientation.angle : (window.orientation || 0));
+  const DEAD = 3, FULL = 25;   // (the right edge goes down less than the turn of a steep-held phone: a bit sooner than 30)
   const lin = Math.abs(lean) < DEAD ? 0 : clamp((lean - Math.sign(lean) * DEAD) / (FULL - DEAD), -1, 1);
   tilt.v += (Math.sign(lin) * Math.abs(lin) ** 1.6 - tilt.v) * 0.3;
 }

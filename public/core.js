@@ -88,6 +88,19 @@ export const platX = (p, t) => (p.type === MOVE ? p.x0 + p.amp * Math.sin(p.ph +
 export const foeAt = (f, t) => [wrapX(f.x0 + SWAY * Math.sin(f.ph + t * 1.7)), f.y0 + 0.15 * Math.sin(f.ph * 2 + t * 2.3)];
 // how hard the world is at a height: 0 at the ground, towards 1 for ever
 export const ease = (y) => y / (y + 500);
+// How far the screen's right edge is below level, in degrees (left edge down: negative), for a phone at orientation
+// beta, gamma (DeviceOrientationEvent) with the screen turned by `angle` (0 upright, 90 or 270 on its side, 180 upside
+// down). Taken from the rotation matrix, not from gamma itself: past upright (beta beyond ±90°, a phone held up high or
+// leaning back) iOS — like the W3C formulas — gives the same pose with gamma of the other sign, so "right" read as left
+// (the owner's iPhone, 2026-11-27). R = Rz(alpha)·Rx(beta)·Ry(gamma): the device's right edge points down by
+// −R31 = cos(beta)·sin(gamma), its top edge up by R32 = sin(beta); both hold for either way of writing the same pose.
+export function leanOf(beta, gamma, angle = 0) {
+  const r = Math.PI / 180, b = beta * r, g = gamma * r;
+  const right = Math.cos(b) * Math.sin(g), top = Math.sin(b);
+  const a = ((angle % 360) + 360) % 360;
+  const s = a === 90 ? top : a === 270 ? -top : a === 180 ? -right : right;
+  return Math.asin(clamp(s, -1, 1)) / r;
+}
 // a platform's width now: a melting cloud shrinks to three quarters (view.js draws it so)
 export const widthOf = (p, t) => (p.type === MELT && p.meltAt !== undefined ? p.w * (1 - 0.25 * Math.min(1, (t - p.meltAt) / MELT_T)) : p.w);
 

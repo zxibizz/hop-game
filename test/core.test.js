@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Game, W, STEP, JUMP, JUMP_H, MAX_GAP, LEAD, FRAIL, MOVE, LEAF, ONCE, MELT, ICE, MELT_T, SLIP_V, SLIP_T, TILT_REACH, GROUND, BONUS, FOE_GAP, SWAY, REACH_UP, wrapDx, platX, ease } from '../public/core.js';
+import { Game, leanOf, W, STEP, JUMP, JUMP_H, MAX_GAP, LEAD, FRAIL, MOVE, LEAF, ONCE, MELT, ICE, MELT_T, SLIP_V, SLIP_T, TILT_REACH, GROUND, BONUS, FOE_GAP, SWAY, REACH_UP, wrapDx, platX, ease } from '../public/core.js';
 import { botSteer } from '../public/bot.js';
 
 const run = (g, seconds, each = () => {}) => { for (let i = 0; i < seconds / STEP && !g.over; i++) { each(g); g.step(); } return g; };
@@ -237,6 +237,34 @@ test('rules: a melting cloud holds only as wide as it is drawn', () => {
   g.t = MELT_T * 0.9;
   run(g, 0.3);
   assert.equal(g.plats[0].hitAt, -9, 'it fell past the shrunken cloud');
+});
+
+test('tilt: the lean is the right edge below level, whatever way iOS writes the pose (past upright gamma flips)', () => {
+  // WebKit's own decomposition (Source/WebCore/platform/ios/WebCoreMotionManager.mm) of a pose given as pitch (x),
+  // roll (y), yaw (z) into the beta and gamma a page gets
+  const webkit = (pitch, roll, yaw) => {
+    const cX = Math.cos(pitch), cY = Math.cos(roll), cZ = Math.cos(yaw), sX = Math.sin(pitch), sY = Math.sin(roll), sZ = Math.sin(yaw);
+    const R = [cZ * cY - sZ * sX * sY, -cX * sZ, cY * sZ * sX + cZ * sY, cY * sZ + cZ * sX * sY, cZ * cX, sZ * sY - cZ * cY * sX, -cX * sY, sX, cX * cY];
+    let x, y;
+    if (R[8] > 0) { x = Math.asin(R[7]); y = Math.atan2(-R[6], R[8]); }
+    else { x = -Math.asin(R[7]); x += x >= 0 ? -Math.PI : Math.PI; y = Math.atan2(R[6], -R[8]); }
+    return { beta: (x * 180) / Math.PI, gamma: (y * 180) / Math.PI, right: (Math.asin(-R[6]) * 180) / Math.PI, top: (Math.asin(R[7]) * 180) / Math.PI };
+  };
+  const deg = Math.PI / 180;
+  let flipped = 0;
+  for (let i = 0; i < 2000; i++) {
+    const p = webkit((Math.random() * 360 - 180) * deg, (Math.random() * 360 - 180) * deg, Math.random() * 360 * deg);
+    assert.ok(Math.abs(leanOf(p.beta, p.gamma, 0) - p.right) < 1e-6, `upright: ${leanOf(p.beta, p.gamma, 0)} for ${p.right}`);
+    assert.ok(Math.abs(leanOf(p.beta, p.gamma, 90) - p.top) < 1e-6, 'on its side');
+    assert.ok(Math.abs(leanOf(p.beta, p.gamma, 270) + p.top) < 1e-6, 'on its other side');
+    if (Math.sign(p.gamma) !== Math.sign(p.right) && Math.abs(p.right) > 5) flipped++;
+  }
+  assert.ok(flipped > 100, `gamma alone would have read ${flipped} of 2000 poses the wrong way round`);
+  // a phone held up high, leaning back past upright, its right edge 12° down: gamma says left, the lean says right
+  const p = webkit(100 * deg, 0, 0), q = webkit(Math.PI - Math.asin(Math.sin(100 * deg)), 0, 0);
+  assert.ok(Math.abs(p.beta - q.beta) < 1e-9);
+  const tilted = webkit(80 * deg, -12 * deg, 0);   // (the same pose written past upright by WebKit when the screen faces down)
+  assert.ok(leanOf(tilted.beta, tilted.gamma) > 0 === (tilted.right > 0));
 });
 
 test('rules: tilt — the hero runs the way the phone leans, a held key wins', () => {
