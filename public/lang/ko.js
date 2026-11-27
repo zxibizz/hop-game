@@ -2,6 +2,7 @@
 export default {
   "app.name": "폴짝",
   "app.desc": "콩나무를 폴짝폴짝 올라가요: 광고 없음, 오프라인 지원",
+  "hub": "모든 게임",
   "a11y.best": "최고 높이",
   "a11y.stars": "별",
 };
