@@ -6,7 +6,10 @@
 - the bot (?bot) climbs for a while with no errors; pause stops the world;
 - every world (biomes.js) is drawn: the hero is moved up through all of them, a screenshot in each, the beetles and
   bonuses there are drawn with no errors;
-- the field fits phones upright and on their side and a tablet.
+- the field fits phones upright and on their side and a tablet;
+- heroes: one bought with stars and picked (the wallet goes down, the pick is saved), a dear one is not;
+- music: the track follows the world on the screen (the first world's on the home screen);
+- tilt (phones): the switch is in the settings, and with it on a phone leaning right sends the hero right.
 The shell itself (offline, update, iPhone window, languages) is checked by game-kit's e2e/shell.py.
 Screenshots: ~/tmp/e2e/hop/.
 """
@@ -89,7 +92,52 @@ def main():
             n = page.evaluate('[__hop.game.foes.length, __hop.game.items.filter((s) => s.kind !== "star").length]')
             seen['foes'] += n[0]; seen['bonuses'] += n[1]
             h = page.evaluate('__hop.game.height')
-        c.ok(page.evaluate('__hop.mode') == 'play', f'all {len(ids[0])} worlds drawn, still playing ({seen["foes"]} beetles, {seen["bonuses"]} bonuses on the way)')
+            tune = page.evaluate('__hop.music')
+            if y == i * ids[1] + 45 and tune != name: c.ok(False, f'music in {name}: {tune}')   # (unless the bot is past it already)
+        c.ok(page.evaluate('__hop.mode') == 'play', f'all {len(ids[0])} worlds drawn, each with its own music, still playing ({seen["foes"]} beetles, {seen["bonuses"]} bonuses on the way)')
+        ctx.close()
+
+        # heroes
+        ctx = b.new_context(viewport={'width': 390, 'height': 844}, device_scale_factor=2)
+        page = ctx.new_page()
+        errors += watch_errors(page)
+        page.goto(base + '/')
+        page.wait_for_selector('#home:not([hidden])')
+        c.ok(page.evaluate('__hop.music') == 'meadow', 'music: the first world on the home screen')
+        page.evaluate("localStorage.setItem('hop.save', JSON.stringify({ f: 1, v: { best: 37, stars: 100, runs: 3, heroes: ['frog'], hero: 'frog' } }))")
+        page.reload(); page.wait_for_selector('#home:not([hidden])')
+        page.click('#btnHeroes'); page.wait_for_selector('#heroesSheet:not([hidden])')
+        n = page.locator('.heroes .hero').count()
+        page.locator('.heroes .hero').nth(1).click()
+        page.locator('.heroes .hero').nth(n - 1).click()
+        sv = page.evaluate("JSON.parse(localStorage.getItem('hop.save')).v")
+        c.ok(sv['heroes'] == ['frog', 'kitten'] and sv['hero'] == 'kitten' and sv['stars'] == 40,
+             f'heroes: the kitten bought for 60 and picked, the dearest not ({sv["heroes"]}, {sv["hero"]}, {sv["stars"]} left)')
+        page.screenshot(path=str(OUT / 'heroes.png'))
+        page.keyboard.press('Escape')
+        c.ok(page.inner_text('#heroesN') == f'2/{n}' and page.inner_text('#totalN') == '40', 'heroes: the home screen shows them')
+        ctx.close()
+
+        # tilt on a phone: the switch, and the hero going the way the phone leans
+        ctx = b.new_context(**p.devices['Pixel 7'], permissions=['accelerometer', 'gyroscope', 'magnetometer'])   # (a real Android phone allows them)
+        page = ctx.new_page()
+        errors += watch_errors(page)
+        page.goto(base + '/?seed=5')
+        page.wait_for_selector('#home:not([hidden])')
+        page.click('#btnSet'); page.wait_for_selector('#kitSettings:not([hidden])')
+        sw = page.locator('#kitSettings .sw[aria-label]').last
+        c.ok(sw.get_attribute('aria-label') == 'Steer by tilting the phone', f'tilt: a switch in the settings ({sw.get_attribute("aria-label")})')
+        sw.click(); page.wait_for_timeout(200)
+        c.ok(page.evaluate("JSON.parse(localStorage.getItem('hop.settings')).v.tilt") is True, 'tilt: switched on and saved')
+        page.keyboard.press('Escape')
+        page.click('#btnPlay'); page.wait_for_timeout(300)
+        x0 = page.evaluate('__hop.game.hero.x')
+        for _ in range(6):
+            page.evaluate("window.dispatchEvent(Object.assign(new Event('deviceorientation'), { alpha: 0, beta: 10, gamma: 18 }))")
+            page.wait_for_timeout(50)
+        x1 = page.evaluate('__hop.game.hero.x')
+        tv = page.evaluate('__hop.game.hero.tilt')
+        c.ok(tv is not None and tv > 0.8 and ((x1 - x0) % 9) > 1, f'tilt: leaning right sends the hero right (tilt {tv}, moved {(x1 - x0) % 9:.2f})')
         ctx.close()
 
         for name, w, hh in [('phone-side', 844, 390), ('tablet', 820, 1180), ('small', 320, 568)]:

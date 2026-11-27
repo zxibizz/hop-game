@@ -6,4 +6,11 @@ export default {
   "hub": "All games",
   "a11y.best": "Best height",
   "a11y.stars": "Stars",
+  "heroes": "Heroes",
+  "hero.frog": "Frog",
+  "hero.kitten": "Kitten",
+  "hero.chick": "Chick",
+  "hero.bunny": "Bunny",
+  "hero.robot": "Robot",
+  "a11y.tilt": "Steer by tilting the phone",
 };

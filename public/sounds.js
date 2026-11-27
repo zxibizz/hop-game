@@ -67,5 +67,11 @@ export const sfx = {
     note(520, { type: 'triangle', vol: 0.16, a: 0.01, dur: 0.6, to: 150, lp: 1800, delay: 0.1 });
     haptic(50);
   },
+  // a hero bought: a little fanfare; not enough stars: a soft no
+  buy() {
+    for (const [i, n] of [0, 4, 7, 12, 16].entries()) note(semi(523, n), { type: 'triangle', vol: 0.14, dur: 0.2, delay: i * 0.07, lp: 3000 });
+    haptic(20);
+  },
+  no() { note(220, { type: 'triangle', vol: 0.12, dur: 0.16, to: 180, lp: 1400 }); note(196, { type: 'triangle', vol: 0.1, dur: 0.18, delay: 0.12, to: 160, lp: 1400 }); },
   tap() { note(523, { type: 'triangle', vol: 0.12, dur: 0.1, lp: 2400 }); },
 };

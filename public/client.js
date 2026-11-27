@@ -4,32 +4,39 @@ import './lang.js';   // first: it puts the words into the page
 import { initNav, toHub, IN_HUB } from './hubnav.js';
 import { VERSION } from './version.js';
 import { t } from './kit/i18n.js';
-import { initShell, makeCanvas, loop, Quality, view as win } from './kit/shell.js';
-import { initAudio } from './kit/audio.js';
+import { initShell, makeCanvas, loop, Quality, view as win, clamp } from './kit/shell.js';
+import { initAudio, setTracks, muffleMusic } from './kit/audio.js';
 import { load, save, loadSettings } from './kit/store.js';
 import { initUpdate, home as updateHome } from './kit/update.js';
 import { addIcons } from './kit/icons.js';
-import { $, on, langSheet, settingsSheet, anySheetOpen, versionLabel } from './kit/ui.js';
+import { $, on, langSheet, settingsSheet, switchRow, sheet, doneButton, anySheetOpen, versionLabel } from './kit/ui.js';
+import { icon } from './kit/icons.js';
 import { perfStrip } from './kit/perf.js';
 import { Game, STEP, W } from './core.js';
 import { createView } from './view.js';
 import { sfx } from './sounds.js';
+import { BIOMES, biomeOf } from './biomes.js';
+import { HEROES, heroOf, heroPicture } from './heroes.js';
 
 addIcons({
   trophy: 'M19 5h-2V3H7v2H5a2 2 0 0 0-2 2v1c0 2.55 1.92 4.63 4.39 4.94A5 5 0 0 0 11 15.9V19H7v2h10v-2h-4v-3.1a5 5 0 0 0 3.61-2.96C19.08 12.63 21 10.55 21 8V7a2 2 0 0 0-2-2zM5 8V7h2v3.82C5.84 10.4 5 9.3 5 8zm14 0c0 1.3-.84 2.4-2 2.82V7h2z',
+  tilt: 'M16.48 2.52c3.27 1.55 5.61 4.72 5.97 8.48h1.5C23.44 4.84 18.29 0 12 0l-.66.03 3.81 3.81 1.33-1.32zm-6.25-.77c-.59-.59-1.54-.59-2.12 0L1.75 8.11c-.59.59-.59 1.54 0 2.12l12.02 12.02c.59.59 1.54.59 2.12 0l6.36-6.36c.59-.59.59-1.54 0-2.12L10.23 1.75zm4.6 19.44L2.81 9.17l6.36-6.36 12.02 12.02-6.36 6.36zm-7.31.29C4.25 19.94 1.91 16.76 1.55 13H.05C.56 19.16 5.71 24 12 24l.66-.03-3.81-3.81-1.33 1.32z',
 });
 const SET_KEY = 'hop.settings', SAVE_KEY = 'hop.save';
-const settings = loadSettings(SET_KEY, { vol: 0.6, music: 0.4, haptic: true });
-const progress = { best: 0, stars: 0, runs: 0, ...load(SAVE_KEY, 1, {}) };
+const settings = loadSettings(SET_KEY, { vol: 0.6, music: 0.4, haptic: true, tilt: false });
+// stars: the wallet (taken in runs, spent on heroes); heroes: the ones bought; hero: the one playing
+const progress = { best: 0, stars: 0, runs: 0, heroes: ['frog'], hero: 'frog', ...load(SAVE_KEY, 1, {}) };
+if (!Array.isArray(progress.heroes)) progress.heroes = ['frog'];
+if (!progress.heroes.includes(progress.hero)) progress.hero = progress.heroes[0] || 'frog';
 const saveSettings = () => save(SET_KEY, settings);
 const saveProgress = () => save(SAVE_KEY, progress);
-initAudio(settings);
+initAudio(settings, { tracks: [BIOMES[0].id] });   // music: one track a world, public/music/<world>.mp3
 const query = new URLSearchParams(location.search);
 const SENS = 1.3, HOME_HOP = 10;   // the hero moves this many times further than the finger
 
 // ---------- the game ----------
 // home: the frog bounces on the ground behind the menu; play; pause; over: it has fallen, the card is coming or shown
-let mode = 'home', game = new Game(1), acc = 0, time = 0, whirrAt = 0, hint = 0, shown = { score: -1, stars: -1 }, bot = null;
+let mode = 'home', game = new Game(1), acc = 0, time = 0, whirrAt = 0, playing = null, hint = 0, shown = { score: -1, stars: -1 }, bot = null;
 const newSeed = () => (query.has('seed') ? Number(query.get('seed')) : Math.floor(Math.random() * 4294967296)) >>> 0;
 if (query.has('bot')) import('./bot.js').then((m) => { bot = m.botSteer; });
 
@@ -64,17 +71,21 @@ function update(dt) {
     }
     game.events.length = 0;
   }
+  // the world's own music: on the home screen the first world's
+  const tune = mode === 'home' ? BIOMES[0].id : biomeOf(game.cam + win.h / unit / 2).id;
+  if (tune !== playing) { playing = tune; setTracks([tune]); }
+  if (mode === 'play') game.hero.tilt = settings.tilt && tilt.seen && !drag ? tilt.v : null;
   if (mode === 'play' && game.hero.fly && time >= whirrAt) { sfx.whirr(game.hero.fly, game.hero.x); whirrAt = time + (game.hero.fly === 'rocket' ? 0.18 : 0.09); }
   if (mode === 'play') {
     hud();
     hint += ((progress.runs < 3 && !game.steered && game.t > 0.8 ? 1 : 0) - hint) * Math.min(1, dt * 6);
-    if (game.over) { mode = 'over'; drag = null; }
+    if (game.over) { mode = 'over'; drag = null; muffleMusic(true); }
   } else if (mode === 'over' && game.overT > 0.7 && $('over').hidden) showOver();
 }
 loop((dt, now) => {
   const t0 = performance.now();
   update(dt);
-  view.draw(c, game, mode === 'pause' ? 0 : dt, { best: mode === 'home' ? 0 : best0, hint: mode === 'play' ? hint : 0, time });
+  view.draw(c, game, mode === 'pause' ? 0 : dt, { best: mode === 'home' ? 0 : best0, hint: mode === 'play' && !settings.tilt ? hint : 0, time, hero: progress.hero });
   if (perf) perf.draw(c.ctx, c.W, c.H, c.dpr, 'v' + VERSION);
   const work = performance.now() - t0;
   if (perf) perf.frame(now, work);
@@ -108,6 +119,81 @@ document.addEventListener('keydown', (e) => {
 });
 document.addEventListener('keyup', (e) => { if (KEY[e.code]) { keys[KEY[e.code]] = false; holdKeys(); } });
 
+// ---------- tilt (a setting, phones only): the phone leaning left or right steers ----------
+// gamma is the lean to the side of a phone held upright; on its side it is beta, its sign by which way it turned.
+// A few degrees count as none, about 20 is full speed. iPhones ask the player first, and only from a tap.
+const CAN_TILT = typeof DeviceOrientationEvent !== 'undefined' && matchMedia('(pointer: coarse)').matches;
+const tilt = { v: 0, seen: false, on: false };
+function onTilt(e) {
+  if (e.gamma == null || e.beta == null) return;
+  tilt.seen = true;
+  const a = screen.orientation ? screen.orientation.angle : (window.orientation || 0);
+  const lean = a === 90 ? e.beta : a === 270 || a === -90 ? -e.beta : a === 180 ? -e.gamma : e.gamma;
+  const DEAD = 3, FULL = 20;
+  tilt.v = Math.abs(lean) < DEAD ? 0 : clamp((lean - Math.sign(lean) * DEAD) / (FULL - DEAD), -1, 1);
+}
+function listenTilt(on) {
+  if (on === tilt.on) return;
+  tilt.on = on;
+  if (on) addEventListener('deviceorientation', onTilt); else { removeEventListener('deviceorientation', onTilt); tilt.v = 0; tilt.seen = false; }
+}
+// from a tap: true when the phone lets the page see its tilt
+function askTilt() {
+  const ask = typeof DeviceOrientationEvent.requestPermission === 'function' ? DeviceOrientationEvent.requestPermission() : Promise.resolve('granted');
+  return Promise.resolve(ask).then((r) => r === 'granted', () => false);
+}
+const tiltRow = CAN_TILT ? switchRow('tilt', t('a11y.tilt'), () => settings.tilt, (v) => {
+  settings.tilt = v; saveSettings();
+  if (!v) { listenTilt(false); return; }
+  askTilt().then((ok) => {
+    if (!ok) { settings.tilt = false; saveSettings(); tiltRow.querySelector('.sw').sync(); return; }
+    listenTilt(true);
+  });
+}) : null;
+if (!CAN_TILT) settings.tilt = false;
+
+// ---------- heroes: bought with the stars of the runs ----------
+const heroesSheet = sheet('heroesSheet', { label: t('heroes'), cls: 'heroes-sheet' });
+const pictures = new Map();
+const pictureOf = (id) => { if (!pictures.has(id)) pictures.set(id, heroPicture(id, 160)); return pictures.get(id); };
+function heroesHome() {
+  $('heroPic').src = pictureOf(progress.hero);
+  $('heroesN').textContent = `${progress.heroes.length}/${HEROES.length}`;
+  $('totalN').textContent = String(progress.stars);
+}
+function drawHeroes() {
+  const card = heroesSheet.card;
+  card.innerHTML = '';
+  const wallet = document.createElement('span');
+  wallet.className = 'pill num'; wallet.setAttribute('aria-label', t('a11y.stars'));
+  wallet.innerHTML = `${icon('star')}<span>${progress.stars}</span>`;
+  const grid = document.createElement('div');
+  grid.className = 'heroes';
+  for (const h of HEROES) {
+    const owned = progress.heroes.includes(h.id), b = document.createElement('button');
+    b.className = 'hero' + (h.id === progress.hero ? ' on' : '') + (owned ? '' : ' locked') + (!owned && progress.stars < h.cost ? ' poor' : '');
+    b.setAttribute('aria-label', t('hero.' + h.id));
+    b.innerHTML = `<img alt="" src="${pictureOf(h.id)}"><span class="tag num">${owned ? (h.id === progress.hero ? icon('done') : '') : icon('star') + h.cost}</span>`;
+    b.addEventListener('click', () => pickHero(h, b));
+    grid.append(b);
+  }
+  card.append(wallet, grid, doneButton(() => heroesSheet.close()));
+}
+function pickHero(h, b) {
+  if (!progress.heroes.includes(h.id)) {
+    if (progress.stars < h.cost) {   // not enough stars yet: a shake
+      sfx.no();
+      b.classList.remove('shake'); void b.offsetWidth; b.classList.add('shake');
+      return;
+    }
+    progress.stars -= h.cost; progress.heroes.push(h.id);
+    sfx.buy();
+  } else sfx.tap();
+  progress.hero = h.id;
+  saveProgress();
+  drawHeroes(); heroesHome();
+}
+
 // ---------- screens ----------
 const screens = ['home', 'pause', 'over'];
 function show(id) { for (const s of screens) $(s).hidden = s !== id; $('hud').hidden = id === 'home' || id === 'over'; }
@@ -116,12 +202,15 @@ function showHome() {
   game.hero.x = game.hero.tx = W * 0.8;                                                    // and small hops beside the menu
   show('home');
   $('bestN').textContent = String(progress.best);
-  $('totalN').textContent = String(progress.stars);
+  heroesHome();
+  muffleMusic(false);
   updateHome();
 }
 function startGame() {
   mode = 'play'; game = new Game(newSeed()); acc = 0; hint = 0; drag = null; best0 = progress.best; shown = { score: -1, stars: -1 };
   view.clear(); holdKeys(); hud();
+  muffleMusic(false);
+  if (settings.tilt) askTilt().then((ok) => listenTilt(ok));   // (the tap on play: iPhones ask again on every visit)
   show(null);
 }
 function bank() {   // the run's result goes into the save, once
@@ -156,7 +245,8 @@ on('btnAgain', () => { bank(); startGame(); });
 on('btnOverAgain', startGame);
 on('btnOverHome', showHome);
 const langs = langSheet({ beforeReload: saveProgress });
-const sets = settingsSheet(settings, { save: saveSettings, preview: sfx.tap });
+const sets = settingsSheet(settings, { save: saveSettings, music: true, preview: sfx.tap, rows: tiltRow ? [tiltRow] : [] });
+on('btnHeroes', () => { drawHeroes(); heroesSheet.show(); });
 on('btnLang', () => langs.open());
 // opened inside the hub: a button back to it (a step back in the history when the hub is the page before, so that
 // "back" in the hub does not lead into the game again)
@@ -172,4 +262,4 @@ initUpdate({ button: $('btnUpdate'), idle: () => mode === 'home' && !anySheetOpe
 versionLabel($('home'), VERSION);
 document.title = t('app.name');
 showHome();
-window.__hop = { get mode() { return mode; }, get game() { return game; }, progress, W, get unit() { return unit; } };   // for the browser checks
+window.__hop = { get mode() { return mode; }, get game() { return game; }, progress, W, get unit() { return unit; }, get music() { return playing; } };   // for the browser checks

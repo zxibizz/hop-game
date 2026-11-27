@@ -2,8 +2,9 @@
 // beetles and the frog. Everything behind is pale and soft, everything of the game is saturated with a dark outline:
 // what one can stand on, take or must dodge is never mistaken for the backdrop. Nothing is cached yet: a frame is a
 // few dozen shapes.
-import { W, MOVE, FRAIL, ONCE, GROUND, JUMP, foeAt } from './core.js';
+import { W, MOVE, FRAIL, ONCE, MELT, ICE, MELT_T, GROUND, JUMP, foeAt } from './core.js';
 import { drawBackdrop, biomeOf } from './biomes.js';
+import { drawHero } from './heroes.js';
 
 const TAU = Math.PI * 2;
 const hash = (n) => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
@@ -25,50 +26,11 @@ function starPath(ctx, r) {
   ctx.closePath();
 }
 
-// The frog, its feet at the origin, in units (y down, so up is negative). pose: vy (up is positive), since —
-// seconds since the last bounce, face — −1 or 1.
-export function drawFrog(ctx, { vy = 0, since = 1, face = 1 } = {}) {
-  const k = Math.exp(-since * 9), rise = clamp(vy / JUMP, -1, 1);
-  const sy = 1 - 0.3 * k + 0.1 * Math.max(0, rise), sx = 1 / Math.sqrt(sy);
-  const lw = 0.075;
-  ctx.save();
-  ctx.scale(sx * face, sy);
-  ctx.lineWidth = lw; ctx.lineJoin = ctx.lineCap = 'round';
-  ctx.strokeStyle = '#256b2c';
-  // back legs: stretched down while rising, tucked while falling
-  const leg = 0.12 + 0.3 * Math.max(0, rise) * (1 - k);
-  ctx.fillStyle = '#4cb944';
-  for (const s of [-1, 1]) {
-    ctx.beginPath();
-    ctx.ellipse(s * 0.42, -0.2 + leg * 0.5, 0.17, 0.2 + leg * 0.6, s * 0.35, 0, TAU);
-    ctx.fill(); ctx.stroke();
-    ctx.beginPath();
-    ctx.ellipse(s * 0.5, leg, 0.24, 0.1, 0, 0, TAU);
-    ctx.fill(); ctx.stroke();
-  }
-  // body
-  ctx.fillStyle = '#5fd052';
-  ctx.beginPath(); ctx.ellipse(0, -0.55, 0.6, 0.5, 0, 0, TAU); ctx.fill(); ctx.stroke();
-  ctx.fillStyle = '#d7f7b0';
-  ctx.beginPath(); ctx.ellipse(0.04, -0.4, 0.38, 0.3, 0, 0, TAU); ctx.fill();
-  // eyes on top
-  for (const s of [-1, 1]) {
-    ctx.fillStyle = '#5fd052';
-    ctx.beginPath(); ctx.arc(s * 0.3, -1.0, 0.25, 0, TAU); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = '#fff';
-    ctx.beginPath(); ctx.arc(s * 0.3, -1.0, 0.17, 0, TAU); ctx.fill();
-    ctx.fillStyle = '#1d2433';
-    ctx.beginPath(); ctx.arc(s * 0.3 + 0.05, -1.0 - 0.05 * rise, 0.09, 0, TAU); ctx.fill();
-  }
-  // a smile and cheeks
-  ctx.beginPath(); ctx.arc(0.06, -0.72, 0.2, 0.15 * Math.PI, 0.85 * Math.PI); ctx.stroke();
-  ctx.fillStyle = '#ff9fae';
-  for (const s of [-1, 1]) { ctx.beginPath(); ctx.ellipse(s * 0.4 + 0.04, -0.66, 0.09, 0.06, 0, 0, TAU); ctx.fill(); }
-  ctx.restore();
-}
+// the first hero, for the icons (tools/icons.py)
+export const drawFrog = (ctx, pose) => drawHero(ctx, 'frog', pose);
 
 export function createView() {
-  let px = 1, ox = 0, Hp = 0, Wp = 0, cam = 0, viewH = 0, foeLook = 'beetle';
+  let px = 1, ox = 0, Hp = 0, Wp = 0, cam = 0, viewH = 0, foeLook = 'beetle', heroId = 'frog';
   const parts = [];
   const X = (u) => ox + u * px, Y = (y) => Hp - (y - cam) * px;
   const at = (ctx, x, y) => ctx.setTransform(px, 0, 0, px, X(x), Y(y));
@@ -154,7 +116,22 @@ export function createView() {
     move: ['#35a9d6', '#1f7fb0', '#9ee0f7'],
     frail: ['#c08a56', '#94643a', '#e3b888'],
     once: ['#b98ae8', '#7d4fb8', '#e2c8ff'],
+    melt: ['#ffffff', '#6f8fb8', '#ffffff'],
+    ice: ['#c8f1ff', '#4f9cc8', '#ffffff'],
   };
+  // a cloud to stand on: puffy on top, a bold outline (it must not pass for the clouds behind)
+  function cloudPlat(ctx, w, k) {
+    const n = Math.max(3, Math.round(w / 0.55)), r = w / (n * 2) + 0.12;
+    ctx.beginPath();
+    ctx.moveTo(-w / 2, 0.36);
+    for (let i = 0; i < n; i++) {
+      const cx = -w / 2 + (i + 0.5) * (w / n), cy = 0.1 - (i % 2 ? 0.05 : 0.12);
+      ctx.arc(cx, cy, r, Math.PI * 1.05, Math.PI * 1.95);
+    }
+    ctx.lineTo(w / 2, 0.36);
+    ctx.quadraticCurveTo(0, 0.5 - k * 0.1, -w / 2, 0.36);
+    ctx.closePath();
+  }
   function platform(ctx, p, t) {
     const [fill, edge, light] = LOOK[p.type] || LOOK.leaf, h = 0.42, since = t - p.hitAt;
     if (p.gone) {   // a leaf that held once puffs away
@@ -179,6 +156,20 @@ export function createView() {
     }
     const dip = since < 0.25 ? Math.sin((since / 0.25) * Math.PI) * 0.1 : 0;   // it gives a little under the hero
     at(ctx, p.x, p.y - dip);
+    if (p.type === MELT) {   // melting: it shrinks and pales, and blinks in its last moments
+      const m = p.meltAt === undefined ? 0 : (t - p.meltAt) / MELT_T;
+      if (m > 0.65 && Math.sin(t * 40) < 0) ctx.globalAlpha = 0.45;
+      ctx.scale(1 - m * 0.25, 1 - m * 0.35);
+      cloudPlat(ctx, p.w, m);
+      ctx.fillStyle = fill; ctx.fill();
+      ctx.strokeStyle = edge; ctx.lineWidth = 0.08; ctx.lineJoin = 'round'; ctx.stroke();
+      if (m > 0) {   // drips
+        ctx.fillStyle = '#9fc2ea';
+        for (let i = -1; i <= 1; i++) { ctx.beginPath(); ctx.ellipse(i * p.w * 0.25, 0.5 + ((t * 2 + i) % 1) * 0.5 * m, 0.05, 0.09, 0, 0, TAU); ctx.fill(); }
+      }
+      ctx.globalAlpha = 1;
+      return;
+    }
     pill(ctx, -p.w / 2, 0.08, p.w, h); ctx.fillStyle = edge; ctx.fill();
     pill(ctx, -p.w / 2, 0, p.w, h - 0.06); ctx.fillStyle = fill; ctx.fill();
     ctx.fillStyle = light;
@@ -190,6 +181,11 @@ export function createView() {
         ctx.moveTo(s * (p.w / 2 - 0.14), 0.18); ctx.lineTo(s * (p.w / 2 - 0.34), 0.07); ctx.lineTo(s * (p.w / 2 - 0.34), 0.29);
         ctx.fill();
       }
+    } else if (p.type === ICE) {   // a glassy shine and a frost edge
+      ctx.strokeStyle = 'rgba(255,255,255,.95)'; ctx.lineWidth = 0.07; ctx.lineCap = 'round';
+      for (const k of [-0.3, 0.05, 0.3]) { ctx.beginPath(); ctx.moveTo(k * p.w - 0.08, 0.3); ctx.lineTo(k * p.w + 0.1, 0.1); ctx.stroke(); }
+      ctx.fillStyle = '#eafaff';
+      for (let i = 0; i < 4; i++) { const x = -p.w / 2 + 0.3 + i * ((p.w - 0.6) / 3); ctx.beginPath(); ctx.moveTo(x - 0.08, 0.42); ctx.lineTo(x, 0.62); ctx.lineTo(x + 0.08, 0.42); ctx.fill(); }
     } else if (p.type === ONCE) {   // a row of dots: it holds once
       ctx.fillStyle = '#fff';
       for (let k = -1; k <= 1; k++) { ctx.beginPath(); ctx.arc(k * 0.32, 0.2, 0.07, 0, TAU); ctx.fill(); }
@@ -346,12 +342,12 @@ export function createView() {
   }
 
   function hero(ctx, g) {
-    const h = g.hero, pose = { vy: h.vy, since: g.t - h.landAt, face: h.face };
+    const h = g.hero, pose = { vy: h.vy, since: g.t - h.landAt, face: h.face, t: g.t };
     for (const dx of [0, h.x < 1.2 ? W : 0, h.x > W - 1.2 ? -W : 0]) {
       if (dx === 0 && pose.drawn) continue;
       at(ctx, h.x + dx, h.y);
       gear(ctx, g, false);
-      drawFrog(ctx, pose);
+      drawHero(ctx, heroId, pose);
       ctx.setTransform(px, 0, 0, px, X(h.x + dx), Y(h.y));
       gear(ctx, g, true);
       pose.drawn = true;
@@ -361,7 +357,7 @@ export function createView() {
   // one frame; opts: best — the record line, hint — 0..1, how much of the swipe hint to show, time — for the hint
   function draw(c, g, dt, opts = {}) {
     const { ctx } = c;
-    cam = g.cam;
+    cam = g.cam; heroId = opts.hero || 'frog';
     backdrop(ctx, g, opts.time ?? g.t);
     ground(ctx);
     ctx.setTransform(1, 0, 0, 1, 0, 0);

@@ -29,6 +29,21 @@
   #over .crown { font-size: 34px; color: #e0a100; display: none; }
   #over.rec .crown { display: block; animation: hop-crown .7s cubic-bezier(.2, 1.6, .4, 1) .2s both; }
   @keyframes hop-crown { from { transform: translateY(14px) scale(.3); opacity: 0; } }
+  /* heroes: a button on the home screen and a sheet of them */
+  #btnHeroes img { width: 34px; height: 34px; margin: 0 -2px 0 -6px; }
+  .heroes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; align-self: stretch; }
+  .heroes .hero { position: relative; aspect-ratio: 1 / 1.15; border-radius: 18px; background: rgba(29, 36, 51, .07);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 6px 4px; }
+  .heroes .hero img { width: 82%; }
+  .heroes .hero.on { background: rgba(47, 158, 68, .18); box-shadow: inset 0 0 0 3px var(--accent); }
+  .heroes .hero.locked img { filter: grayscale(.85) brightness(.9); opacity: .65; }
+  .heroes .hero .tag { display: inline-flex; align-items: center; gap: 3px; font-weight: 800; font-size: 15px; min-height: 22px; color: var(--ink); }
+  .heroes .hero .tag svg { font-size: 16px; color: #e0a100; }
+  .heroes .hero.on .tag svg { color: var(--accent); font-size: 22px; }
+  .heroes .hero.poor .tag { opacity: .55; }
+  .heroes .hero:active { transform: scale(.96); }
+  .heroes .hero.shake { animation: hop-shake .35s; }
+  @keyframes hop-shake { 20%, 60% { translate: -5px 0; } 40%, 80% { translate: 5px 0; } }
 </style>
 </head>
 <body>
@@ -51,6 +66,7 @@
   <div class="row">
     <span class="pill num" data-t-aria="a11y.best"><svg><use href="#i-trophy"/></svg><span id="bestN">0</span></span>
     <span class="pill num" data-t-aria="a11y.stars"><svg><use href="#i-star"/></svg><span id="totalN">0</span></span>
+    <button class="pill num" id="btnHeroes" data-t-aria="heroes"><img id="heroPic" alt=""><span id="heroesN">1</span></button>
   </div>
   <button class="cta" id="btnPlay" data-t-aria="kit.play"><svg><use href="#i-play"/></svg></button>
 </main>

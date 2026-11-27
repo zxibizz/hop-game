@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Game, W, STEP, JUMP, JUMP_H, MAX_GAP, LEAD, FRAIL, MOVE, LEAF, ONCE, GROUND, BONUS, FOE_GAP, SWAY, REACH_UP, wrapDx, platX, ease } from '../public/core.js';
+import { Game, W, STEP, JUMP, JUMP_H, MAX_GAP, LEAD, FRAIL, MOVE, LEAF, ONCE, MELT, ICE, MELT_T, SLIP_V, SLIP_T, TILT_REACH, GROUND, BONUS, FOE_GAP, SWAY, REACH_UP, wrapDx, platX, ease } from '../public/core.js';
 import { botSteer } from '../public/bot.js';
 
 const run = (g, seconds, each = () => {}) => { for (let i = 0; i < seconds / STEP && !g.over; i++) { each(g); g.step(); } return g; };
@@ -201,6 +201,52 @@ test('rules: a leaf that holds once is gone after one bounce', () => {
   assert.equal(seen.filter((e) => e === 'jump').length, 1);
   assert.ok(g.plats[0].gone);
   assert.ok(g.over, 'nothing left to stand on');
+});
+
+test('rules: a cloud melts away a while after the first touch — a quick second bounce still holds', () => {
+  const g = bare();
+  g.plats[0].type = MELT;
+  const seen = [];
+  run(g, 5, () => seen.push(...types(g)));
+  assert.ok(g.plats[0].gone && g.over);
+  assert.equal(seen.filter((e) => e === 'jump').length, 2, 'two bounces: the second comes 1.07 s after the first');
+  assert.ok(MELT_T > (2 * JUMP) / 40 && MELT_T < (4 * JUMP) / 40);
+});
+
+test('rules: ice — the hero skids on the way it was going, the finger can still bring it back', () => {
+  let g = bare();
+  g.plats[0].type = ICE; g.plats[0].w = 3 * W;
+  g.hero.face = 1;
+  run(g, 0.05);
+  const x0 = g.hero.x;
+  run(g, 0.9);   // one bounce
+  assert.ok(g.hero.x > x0 + 1.2 && g.hero.x < x0 + SLIP_V * SLIP_T + 0.3, `skidded ${(g.hero.x - x0).toFixed(2)}`);
+  g = bare();
+  g.plats[0].type = ICE; g.plats[0].w = 3 * W;
+  run(g, 0.05);
+  const x1 = g.hero.x;
+  run(g, 2, () => { g.hero.tx = x1; });   // a finger holding it in place
+  assert.ok(Math.abs(g.hero.x - x1) < 0.3);
+});
+
+test('rules: tilt — the hero runs the way the phone leans, a held key wins', () => {
+  const g = bare();
+  g.plats[0].w = 3 * W; g.plats[0].type = GROUND;
+  g.hero.tilt = 1;
+  const x0 = g.hero.x;
+  run(g, 0.2);
+  assert.ok(wrapDx(g.hero.x, x0) > 3.5, `moved ${wrapDx(g.hero.x, x0).toFixed(2)}`);
+  g.hold(-1);
+  const x1 = g.hero.x;
+  run(g, 0.2);
+  assert.ok(wrapDx(g.hero.x, x1) < -1);
+  assert.ok(TILT_REACH * 18 > 20);
+});
+
+test('world: clouds from 200 up, ice from 400 up, both on the sure path', () => {
+  const { all } = world(3, 4000);
+  assert.ok(!all.some((p) => p.type === MELT && p.y < 200) && !all.some((p) => p.type === ICE && p.y < 400));
+  assert.ok(all.filter((p) => p.path && p.type === MELT).length > 20 && all.filter((p) => p.path && p.type === ICE).length > 20);
 });
 
 test('rules: a beetle — squashed from above with a bounce, the end of the run from the side, the bubble saves once', () => {

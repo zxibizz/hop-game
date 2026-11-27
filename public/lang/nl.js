@@ -5,4 +5,11 @@ export default {
   "hub": "Alle spellen",
   "a11y.best": "Beste hoogte",
   "a11y.stars": "Sterren",
+  "heroes": "Helden",
+  "hero.frog": "Kikker",
+  "hero.kitten": "Katje",
+  "hero.chick": "Kuiken",
+  "hero.bunny": "Konijntje",
+  "hero.robot": "Robot",
+  "a11y.tilt": "Sturen door de telefoon te kantelen",
 };

@@ -5,4 +5,11 @@ export default {
   "hub": "Tutti i giochi",
   "a11y.best": "Altezza migliore",
   "a11y.stars": "Stelle",
+  "heroes": "Eroi",
+  "hero.frog": "Rana",
+  "hero.kitten": "Gattino",
+  "hero.chick": "Pulcino",
+  "hero.bunny": "Coniglietto",
+  "hero.robot": "Robot",
+  "a11y.tilt": "Muovi inclinando il telefono",
 };

@@ -53,7 +53,11 @@ export function spareNear(type, x, y, fx, fy) {
   return Math.abs(y - fy) < 3 && dx < 2.2;
 }
 const FOLLOW = 18, HOLD_REACH = 0.8, REACH = 5, CAM0 = -2.2, AHEAD = 34, MAGNET_R = 5, MAGNET_V = 16;
-export const LEAF = 'leaf', MOVE = 'move', FRAIL = 'frail', ONCE = 'once', GROUND = 'ground';
+export const LEAF = 'leaf', MOVE = 'move', FRAIL = 'frail', ONCE = 'once', MELT = 'melt', ICE = 'ice', GROUND = 'ground';
+export const MELT_T = 1.4;      // a cloud melts away this long after it is first touched (a bounce takes 1.07 s up and down)
+export const SLIP_V = 7;        // ice: the hero skids on along its way at up to this speed, dying away over SLIP_T
+export const SLIP_T = 0.35;
+export const TILT_REACH = 1.25; // a phone tilted all the way: the hero runs at about full speed
 
 export function rng(seed) {   // mulberry32
   let a = seed >>> 0;
@@ -93,7 +97,7 @@ export class Game {
     this.overT = 0;
     this.steered = false;
     this.hero = { x: W / 2, y: 0, vx: 0, vy: JUMP, tx: W / 2, face: 1, landAt: 0, lastY: 0, combo: 0, hold: 0,
-      fly: null, flyUntil: 0, flyAt: 0, shield: false, magnetUntil: 0, safeUntil: 0 };
+      fly: null, flyUntil: 0, flyAt: 0, shield: false, magnetUntil: 0, safeUntil: 0, slip: 0, tilt: null };
     this.plats = [{ type: GROUND, x: W / 2, x0: W / 2, y: 0, w: W * 3, path: true, hitAt: -9 }];
     this.items = [];        // stars and bonuses
     this.foes = [];
@@ -143,7 +147,9 @@ export class Game {
       p.om = Math.min(11 / p.amp, (0.9 + 1.5 * d + 0.5 * tough) * (0.8 + 0.4 * r()));
       p.ph = r() * Math.PI * 2;
       p.x = platX(p, this.t);
-    } else if (g.y > 90 && r() < lerp(0, 0.4, d)) p.type = ONCE;
+    } else if (g.y > 400 && r() < lerp(0, 0.3, d)) p.type = ICE;
+    else if (g.y > 200 && r() < lerp(0, 0.35, d)) p.type = MELT;
+    else if (g.y > 90 && r() < lerp(0, 0.4, d)) p.type = ONCE;
     // a beetle in the gap, where the way up never goes near it: far across from every platform of the path it can be
     // reached from (a bounce off any of them reaches its height) and off the short way between any two of them that
     // follow each other (see foeFits)
@@ -219,11 +225,20 @@ export class Game {
     }
     this.t += STEP;
     const t = this.t;
-    for (const p of this.plats) if (p.type === MOVE) p.x = platX(p, t);
+    for (const p of this.plats) {
+      if (p.type === MOVE) p.x = platX(p, t);
+      else if (p.type === MELT && p.meltAt !== undefined && !p.gone && t - p.meltAt >= MELT_T) p.gone = true;
+    }
 
     if (h.hold) h.tx = h.x + h.hold * HOLD_REACH;
+    else if (h.tilt !== null) h.tx = h.x + h.tilt * TILT_REACH;
     h.vx = clamp((h.tx - h.x) * FOLLOW, -VMAX, VMAX);
     h.x += h.vx * STEP;
+    if (h.slip) {   // skidding off ice: the finger's aim moves along with it
+      h.x += h.slip * STEP; h.tx += h.slip * STEP;
+      h.slip *= Math.exp(-STEP / SLIP_T);
+      if (Math.abs(h.slip) < 0.05) h.slip = 0;
+    }
     if (h.vx > 0.5) h.face = 1; else if (h.vx < -0.5) h.face = -1;
     if (h.x < 0) { h.x += W; h.tx += W; } else if (h.x >= W) { h.x -= W; h.tx -= W; }
 
@@ -256,6 +271,11 @@ export class Game {
         h.lastY = p.y; h.landAt = t;
         if (sprung) p.sprungAt = t;
         if (p.type === ONCE) p.gone = true;   // it holds once, then it is gone
+        else if (p.type === MELT && p.meltAt === undefined) p.meltAt = t;   // it starts melting
+        else if (p.type === ICE) {   // the hero skids on the way it was going (or the way it faces)
+          const dir = Math.abs(h.vx) > 1 ? Math.sign(h.vx) : h.face;
+          h.slip = dir * Math.min(SLIP_V, Math.max(SLIP_V * 0.6, Math.abs(h.vx) * 0.5));
+        }
         this.events.push({ type: sprung ? 'spring' : 'jump', x: h.x, y: p.y, combo: h.combo, kind: p.type });
         break;
       }

@@ -1,7 +1,7 @@
 {
-  "kit": "0.2.0",
+  "kit": "0.3.0",
   "files": {
-    "public/kit/audio.js": "10f08e7253f9c734d2d419e3d21d0303502cd82d8a0720fa1b4b644d4d25aec8",
+    "public/kit/audio.js": "356bb2f22f65486fca19e21c1f86402de9720a13b6d49d651a98bace73fc9fd9",
     "public/kit/i18n.js": "33fa4633c9fa72eb01180e7fdb91fb5a13ae1310d229be5774830a1687901151",
     "public/kit/icons.js": "1631f0c15b597d9e1fa9158673c2a9002154fb0a2495c2de21e8d29e7adec407",
     "public/kit/lang/de.js": "0375f83e3477505ee4db10426bcf682ea5ff2eacc614234eb6be8e8afe869bfc",
