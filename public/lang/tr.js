@@ -12,4 +12,5 @@ export default {
   "hero.bunny": "Tavşan",
   "hero.robot": "Robot",
   "a11y.tilt": "Telefonu eğerek yönlendir",
+  "a11y.sens": "Hassasiyet",
 };

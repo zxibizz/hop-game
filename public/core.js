@@ -61,7 +61,8 @@ export const MELT_T = 1.4;      // a cloud melts away this long after it is firs
 export const SLIP_V = 7;        // ice: the hero skids on along its way at up to this speed, dying away over SLIP_T
 export const SLIP_T = 0.35;
 export const SLIP_REACH = SLIP_V * SLIP_T;   // how far a skid carries the hero, at most
-export const TILT_REACH = 1.25; // a phone tilted all the way: the hero runs at about full speed
+export const TILT_REACH = 0.6;  // a phone tilted all the way: the hero runs at about 11 units/s (a field in under a
+                                // second; at 1.25 — full speed — it crossed the field in 0.4 s: "crazy" on an iPhone)
 
 export function rng(seed) {   // mulberry32
   let a = seed >>> 0;

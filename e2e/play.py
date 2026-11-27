@@ -1,6 +1,6 @@
 """The game in Chromium: pwpy e2e/play.py [game-kit checkout]
 
-- the home screen shows the frog on the ground; play starts a run; a drag moves the hero by more than the finger;
+- the home screen shows the frog on the ground; play starts a run; a drag moves the hero as far as the finger;
 - left alone on a fixed seed the hero falls: the card shows the score, the record and the stars are saved and shown
   on the home screen after a reload;
 - the bot (?bot) climbs for a while with no errors; pause stops the world;
@@ -47,8 +47,8 @@ def main():
         page.wait_for_timeout(250)
         x1 = page.evaluate('__hop.game.hero.x')
         page.mouse.up()
-        want = 60 / page.evaluate('__hop.unit') * 1.3
-        c.ok(abs((x1 - x0) - want) < 0.15, f'a drag of 60 px moves the hero {x1 - x0:.2f} units (1.3 × the finger: {want:.2f})')
+        want = 60 / page.evaluate('__hop.unit')
+        c.ok(abs((x1 - x0) - want) < 0.15, f'a drag of 60 px moves the hero {x1 - x0:.2f} units (as far as the finger at the middle sensitivity: {want:.2f})')
         page.keyboard.down('ArrowLeft')
         page.wait_for_timeout(300)
         page.keyboard.up('ArrowLeft')
@@ -132,13 +132,13 @@ def main():
         page.keyboard.press('Escape')
         page.click('#btnPlay'); page.wait_for_timeout(300)
         x0, dx = page.evaluate('__hop.game.hero.x'), 0
-        for _ in range(6):   # (small steps added up: more than half the field in all would read the wrong way round)
+        for _ in range(12):   # (small steps added up: more than half the field in all would read the wrong way round)
             page.evaluate("window.dispatchEvent(Object.assign(new Event('deviceorientation'), { alpha: 0, beta: 10, gamma: 18 }))")
             page.wait_for_timeout(50)
             x1 = page.evaluate('__hop.game.hero.x')
             dx += ((x1 - x0 + 4.5) % 9) - 4.5; x0 = x1
         tv = page.evaluate('__hop.game.hero.tilt')
-        c.ok(tv is not None and tv > 0.8 and dx > 1, f'tilt: leaning right sends the hero right (tilt {tv}, moved {dx:.2f})')
+        c.ok(tv is not None and tv > 0.3 and dx > 1, f'tilt: leaning right sends the hero right (tilt {tv}, moved {dx:.2f})')
         ctx.close()
 
         for name, w, hh in [('phone-side', 844, 390), ('tablet', 820, 1180), ('small', 320, 568)]:

@@ -12,4 +12,5 @@ export default {
   "hero.bunny": "Konijntje",
   "hero.robot": "Robot",
   "a11y.tilt": "Sturen door de telefoon te kantelen",
+  "a11y.sens": "Gevoeligheid",
 };

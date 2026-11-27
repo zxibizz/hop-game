@@ -12,4 +12,5 @@ export default {
   "hero.bunny": "Króliczek",
   "hero.robot": "Robot",
   "a11y.tilt": "Sterowanie przechylaniem telefonu",
+  "a11y.sens": "Czułość",
 };

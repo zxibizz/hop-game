@@ -13,4 +13,5 @@ export default {
   "hero.bunny": "Bunny",
   "hero.robot": "Robot",
   "a11y.tilt": "Steer by tilting the phone",
+  "a11y.sens": "Sensitivity",
 };

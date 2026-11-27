@@ -12,4 +12,5 @@ export default {
   "hero.bunny": "토끼",
   "hero.robot": "로봇",
   "a11y.tilt": "휴대폰을 기울여 조종",
+  "a11y.sens": "감도",
 };

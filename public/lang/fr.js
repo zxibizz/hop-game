@@ -12,4 +12,5 @@ export default {
   "hero.bunny": "Lapin",
   "hero.robot": "Robot",
   "a11y.tilt": "Diriger en inclinant le téléphone",
+  "a11y.sens": "Sensibilité",
 };

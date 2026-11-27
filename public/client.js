@@ -20,10 +20,11 @@ import { HEROES, heroPicture } from './heroes.js';
 
 addIcons({
   trophy: 'M19 5h-2V3H7v2H5a2 2 0 0 0-2 2v1c0 2.55 1.92 4.63 4.39 4.94A5 5 0 0 0 11 15.9V19H7v2h10v-2h-4v-3.1a5 5 0 0 0 3.61-2.96C19.08 12.63 21 10.55 21 8V7a2 2 0 0 0-2-2zM5 8V7h2v3.82C5.84 10.4 5 9.3 5 8zm14 0c0 1.3-.84 2.4-2 2.82V7h2z',
+  speed: 'M20.38 8.57l-1.23 1.85a8 8 0 0 1-.22 7.58H5.07A8 8 0 0 1 15.58 6.85l1.85-1.23A10 10 0 0 0 3.35 19a2 2 0 0 0 1.72 1h13.85a2 2 0 0 0 1.74-1 10 10 0 0 0-.27-10.44zm-9.79 6.84a2 2 0 0 0 2.83 0l5.66-8.49-8.49 5.66a2 2 0 0 0 0 2.83z',
   tilt: 'M16.48 2.52c3.27 1.55 5.61 4.72 5.97 8.48h1.5C23.44 4.84 18.29 0 12 0l-.66.03 3.81 3.81 1.33-1.32zm-6.25-.77c-.59-.59-1.54-.59-2.12 0L1.75 8.11c-.59.59-.59 1.54 0 2.12l12.02 12.02c.59.59 1.54.59 2.12 0l6.36-6.36c.59-.59.59-1.54 0-2.12L10.23 1.75zm4.6 19.44L2.81 9.17l6.36-6.36 12.02 12.02-6.36 6.36zm-7.31.29C4.25 19.94 1.91 16.76 1.55 13H.05C.56 19.16 5.71 24 12 24l.66-.03-3.81-3.81-1.33 1.32z',
 });
 const SET_KEY = 'hop.settings', SAVE_KEY = 'hop.save';
-const settings = loadSettings(SET_KEY, { vol: 0.6, music: 0.4, haptic: true, tilt: false });
+const settings = loadSettings(SET_KEY, { vol: 0.6, music: 0.4, haptic: true, tilt: false, sens: 0.5 });   // sens: 0..1, 0.5 — as designed
 // stars: the wallet (taken in runs, spent on heroes); heroes: the ones bought; hero: the one playing
 const progress = { best: 0, stars: 0, runs: 0, heroes: ['frog'], hero: 'frog', ...load(SAVE_KEY, 1, {}) };
 if (!Array.isArray(progress.heroes)) progress.heroes = ['frog'];
@@ -32,7 +33,8 @@ const saveSettings = () => save(SET_KEY, settings);
 const saveProgress = () => save(SAVE_KEY, progress);
 initAudio(settings, { tracks: [BIOMES[0].id] });   // music: one track a world, public/music/<world>.mp3
 const query = new URLSearchParams(location.search);
-const SENS = 1.3, HOME_HOP = 10;   // the hero moves this many times further than the finger
+const SENS = 1, HOME_HOP = 10;   // the hero moves this many times further than the finger (times the sensitivity setting;
+                                // 1.3 felt too quick on an iPhone)
 
 // ---------- the game ----------
 // home: the frog bounces on the ground behind the menu; play; pause; over: it has fallen, the card is coming or shown
@@ -74,7 +76,7 @@ function update(dt) {
   // the world's own music: on the home screen the first world's
   const tune = mode === 'home' ? BIOMES[0].id : biomeOf(game.cam + win.h / unit / 2).id;
   if (tune !== playing) { playing = tune; setTracks([tune]); }
-  if (mode === 'play') game.hero.tilt = settings.tilt && tilt.seen && !drag ? tilt.v : null;
+  if (mode === 'play') game.hero.tilt = settings.tilt && tilt.seen && !drag ? clamp(tilt.v * sensK(), -1.6, 1.6) : null;
   if (mode === 'play' && game.hero.fly && time >= whirrAt) { sfx.whirr(game.hero.fly, game.hero.x); whirrAt = time + (game.hero.fly === 'rocket' ? 0.18 : 0.09); }
   if (mode === 'play') {
     hud();
@@ -101,7 +103,7 @@ document.addEventListener('pointerdown', (e) => {
 });
 document.addEventListener('pointermove', (e) => {
   if (!drag || e.pointerId !== drag.id || mode !== 'play') return;
-  game.steer(((e.clientX - drag.x) / unit) * SENS);
+  game.steer(((e.clientX - drag.x) / unit) * SENS * sensK());
   drag.x = e.clientX;
 });
 for (const ev of ['pointerup', 'pointercancel']) document.addEventListener(ev, (e) => { if (drag && e.pointerId === drag.id) drag = null; });
@@ -121,7 +123,8 @@ document.addEventListener('keyup', (e) => { if (KEY[e.code]) { keys[KEY[e.code]]
 
 // ---------- tilt (a setting, phones only): the phone leaning left or right steers ----------
 // gamma is the lean to the side of a phone held upright; on its side it is beta, its sign by which way it turned.
-// A few degrees count as none, about 20 is full speed. iPhones ask the player first, and only from a tap.
+// A few degrees count as none, 30 is full speed, on a curve (gentle near the middle, for small corrections), and the
+// readings are smoothed (a hand shakes). iPhones ask the player first, and only from a tap.
 const CAN_TILT = typeof DeviceOrientationEvent !== 'undefined' && matchMedia('(pointer: coarse)').matches;
 const tilt = { v: 0, seen: false, on: false };
 function onTilt(e) {
@@ -129,8 +132,9 @@ function onTilt(e) {
   tilt.seen = true;
   const a = screen.orientation ? screen.orientation.angle : (window.orientation || 0);
   const lean = a === 90 ? e.beta : a === 270 || a === -90 ? -e.beta : a === 180 ? -e.gamma : e.gamma;
-  const DEAD = 3, FULL = 20;
-  tilt.v = Math.abs(lean) < DEAD ? 0 : clamp((lean - Math.sign(lean) * DEAD) / (FULL - DEAD), -1, 1);
+  const DEAD = 4, FULL = 30;
+  const lin = Math.abs(lean) < DEAD ? 0 : clamp((lean - Math.sign(lean) * DEAD) / (FULL - DEAD), -1, 1);
+  tilt.v += (Math.sign(lin) * Math.abs(lin) ** 1.6 - tilt.v) * 0.3;
 }
 function listenTilt(on) {
   if (on === tilt.on) return;
@@ -141,6 +145,18 @@ function listenTilt(on) {
 function askTilt() {
   const ask = typeof DeviceOrientationEvent.requestPermission === 'function' ? DeviceOrientationEvent.requestPermission() : Promise.resolve('granted');
   return Promise.resolve(ask).then((r) => r === 'granted', () => false);
+}
+// sensitivity, finger and tilt alike: 0..1 on the slider, ×0.5..×1.5 (0.5 — ×1)
+const sensK = () => 0.5 + settings.sens;
+function sensRow() {
+  const l = document.createElement('label');
+  l.className = 'sl';
+  l.innerHTML = `${icon('speed')}<input type="range" min="0" max="100" step="5" aria-label="${t('a11y.sens')}">`;
+  const input = l.querySelector('input');
+  input.value = String(Math.round(settings.sens * 100));
+  input.addEventListener('input', () => { settings.sens = Number(input.value) / 100; });
+  input.addEventListener('change', saveSettings);
+  return l;
 }
 const tiltRow = CAN_TILT ? switchRow('tilt', t('a11y.tilt'), () => settings.tilt, (v) => {
   settings.tilt = v; saveSettings();
@@ -251,7 +267,7 @@ on('btnAgain', () => { bank(); startGame(); });
 on('btnOverAgain', startGame);
 on('btnOverHome', showHome);
 const langs = langSheet({ beforeReload: saveProgress });
-const sets = settingsSheet(settings, { save: saveSettings, music: true, preview: sfx.tap, rows: tiltRow ? [tiltRow] : [] });
+const sets = settingsSheet(settings, { save: saveSettings, music: true, preview: sfx.tap, rows: [sensRow, ...(tiltRow ? [tiltRow] : [])] });
 on('btnHeroes', () => { drawHeroes(); heroesSheet.show(); });
 on('btnLang', () => langs.open());
 // opened inside the hub: a button back to it (a step back in the history when the hub is the page before, so that

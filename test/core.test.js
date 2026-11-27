@@ -244,13 +244,14 @@ test('rules: tilt — the hero runs the way the phone leans, a held key wins', (
   g.plats[0].w = 3 * W; g.plats[0].type = GROUND;
   g.hero.tilt = 1;
   const x0 = g.hero.x;
-  run(g, 0.2);
-  assert.ok(wrapDx(g.hero.x, x0) > 3.5, `moved ${wrapDx(g.hero.x, x0).toFixed(2)}`);
+  run(g, 0.3);   // (under half the field: further would read the wrong way round)
+  const v = wrapDx(g.hero.x, x0) / 0.3;
+  assert.ok(v > 8 && v < 12, `${v.toFixed(1)} units a second: about a field a second, not the 22 of full speed`);
   g.hold(-1);
   const x1 = g.hero.x;
   run(g, 0.2);
   assert.ok(wrapDx(g.hero.x, x1) < -1);
-  assert.ok(TILT_REACH * 18 > 20);
+  assert.ok(TILT_REACH * 18 < 12);
 });
 
 test('world: clouds from 200 up, ice from 400 up, both on the sure path', () => {

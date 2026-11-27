@@ -12,4 +12,5 @@ export default {
   "hero.bunny": "小兔子",
   "hero.robot": "机器人",
   "a11y.tilt": "倾斜手机来控制",
+  "a11y.sens": "灵敏度",
 };

@@ -12,4 +12,5 @@ export default {
   "hero.bunny": "うさぎ",
   "hero.robot": "ロボット",
   "a11y.tilt": "スマホを傾けて操作",
+  "a11y.sens": "感度",
 };

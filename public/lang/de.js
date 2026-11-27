@@ -12,4 +12,5 @@ export default {
   "hero.bunny": "Häschen",
   "hero.robot": "Roboter",
   "a11y.tilt": "Steuern durch Neigen des Handys",
+  "a11y.sens": "Empfindlichkeit",
 };
