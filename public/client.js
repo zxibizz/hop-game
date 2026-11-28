@@ -123,7 +123,7 @@ document.addEventListener('keyup', (e) => { if (KEY[e.code]) { keys[KEY[e.code]]
 
 // ---------- tilt (a setting, phones only): the phone leaning left or right steers ----------
 // The lean is how far the screen's right edge is below level (core.js leanOf: from the whole pose, not gamma alone).
-// A few degrees count as none, 25 is full speed, on a curve (gentle near the middle, for small corrections), and the
+// Two degrees count as none, 16 is full speed, on a slight curve (a touch gentler near the middle), and the
 // readings are smoothed (a hand shakes). iPhones ask the player first, and only from a tap.
 const CAN_TILT = typeof DeviceOrientationEvent !== 'undefined' && matchMedia('(pointer: coarse)').matches;
 const tilt = { v: 0, seen: false, on: false };
@@ -131,9 +131,9 @@ function onTilt(e) {
   if (e.gamma == null || e.beta == null) return;
   tilt.seen = true;
   const lean = leanOf(e.beta, e.gamma, screen.orientation ? screen.orientation.angle : (window.orientation || 0));
-  const DEAD = 3, FULL = 25;   // (the right edge goes down less than the turn of a steep-held phone: a bit sooner than 30)
+  const DEAD = 2, FULL = 16;   // (a small turn moves: 8° is about a third of full speed, 12° two thirds)
   const lin = Math.abs(lean) < DEAD ? 0 : clamp((lean - Math.sign(lean) * DEAD) / (FULL - DEAD), -1, 1);
-  tilt.v += (Math.sign(lin) * Math.abs(lin) ** 1.6 - tilt.v) * 0.3;
+  tilt.v += (Math.sign(lin) * Math.abs(lin) ** 1.15 - tilt.v) * 0.35;
 }
 function listenTilt(on) {
   if (on === tilt.on) return;

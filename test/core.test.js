@@ -239,32 +239,44 @@ test('rules: a melting cloud holds only as wide as it is drawn', () => {
   assert.equal(g.plats[0].hitAt, -9, 'it fell past the shrunken cloud');
 });
 
-test('tilt: the lean is the right edge below level, whatever way iOS writes the pose (past upright gamma flips)', () => {
+test('tilt: the lean, whatever way iOS writes the pose (past upright gamma flips), a wheel turn held up, a tray tip held flat', () => {
   // WebKit's own decomposition (Source/WebCore/platform/ios/WebCoreMotionManager.mm) of a pose given as pitch (x),
-  // roll (y), yaw (z) into the beta and gamma a page gets
+  // roll (y), yaw (z) into the beta and gamma a page gets; and the lean worked out from the matrix itself
   const webkit = (pitch, roll, yaw) => {
     const cX = Math.cos(pitch), cY = Math.cos(roll), cZ = Math.cos(yaw), sX = Math.sin(pitch), sY = Math.sin(roll), sZ = Math.sin(yaw);
     const R = [cZ * cY - sZ * sX * sY, -cX * sZ, cY * sZ * sX + cZ * sY, cY * sZ + cZ * sX * sY, cZ * cX, sZ * sY - cZ * cY * sX, -cX * sY, sX, cX * cY];
     let x, y;
     if (R[8] > 0) { x = Math.asin(R[7]); y = Math.atan2(-R[6], R[8]); }
     else { x = -Math.asin(R[7]); x += x >= 0 ? -Math.PI : Math.PI; y = Math.atan2(R[6], -R[8]); }
-    return { beta: (x * 180) / Math.PI, gamma: (y * 180) / Math.PI, right: (Math.asin(-R[6]) * 180) / Math.PI, top: (Math.asin(R[7]) * 180) / Math.PI };
+    const gx = -R[6], gy = -R[7], gz = -R[8], d = (v) => (v * 180) / Math.PI;
+    return { beta: d(x), gamma: d(y), up: d(Math.atan2(gx, Math.max(Math.abs(gy), Math.abs(gz)))), side: d(Math.atan2(-gy, Math.max(Math.abs(gx), Math.abs(gz)))) };
   };
   const deg = Math.PI / 180;
   let flipped = 0;
   for (let i = 0; i < 2000; i++) {
     const p = webkit((Math.random() * 360 - 180) * deg, (Math.random() * 360 - 180) * deg, Math.random() * 360 * deg);
-    assert.ok(Math.abs(leanOf(p.beta, p.gamma, 0) - p.right) < 1e-6, `upright: ${leanOf(p.beta, p.gamma, 0)} for ${p.right}`);
-    assert.ok(Math.abs(leanOf(p.beta, p.gamma, 90) - p.top) < 1e-6, 'on its side');
-    assert.ok(Math.abs(leanOf(p.beta, p.gamma, 270) + p.top) < 1e-6, 'on its other side');
-    if (Math.sign(p.gamma) !== Math.sign(p.right) && Math.abs(p.right) > 5) flipped++;
+    assert.ok(Math.abs(leanOf(p.beta, p.gamma, 0) - p.up) < 1e-6, `upright: ${leanOf(p.beta, p.gamma, 0)} for ${p.up}`);
+    assert.ok(Math.abs(leanOf(p.beta, p.gamma, 90) - p.side) < 1e-6, 'on its side');
+    if (Math.sign(p.gamma) !== Math.sign(p.up) && Math.abs(p.up) > 5) flipped++;
   }
   assert.ok(flipped > 100, `gamma alone would have read ${flipped} of 2000 poses the wrong way round`);
-  // a phone held up high, leaning back past upright, its right edge 12° down: gamma says left, the lean says right
-  const p = webkit(100 * deg, 0, 0), q = webkit(Math.PI - Math.asin(Math.sin(100 * deg)), 0, 0);
-  assert.ok(Math.abs(p.beta - q.beta) < 1e-9);
-  const tilted = webkit(80 * deg, -12 * deg, 0);   // (the same pose written past upright by WebKit when the screen faces down)
-  assert.ok(leanOf(tilted.beta, tilted.gamma) > 0 === (tilted.right > 0));
+  // a pose from gravity on the device (gx toward the right edge, gy toward the top, gz out of the screen), written as
+  // WebKit writes it: beta, gamma
+  const pose = (gx, gy, gz) => {
+    const R6 = -gx, R7 = -gy, R8 = -gz, d = (v) => (v * 180) / Math.PI;
+    if (R8 > 0) return [d(Math.asin(R7)), d(Math.atan2(-R6, R8))];
+    let x = -Math.asin(R7); x += x >= 0 ? -Math.PI : Math.PI;
+    return [d(x), d(Math.atan2(R6, -R8))];
+  };
+  // held up at pitch b and turned like a wheel by t to the right: t of lean, also past upright
+  for (const b of [50, 70, 85, 95, 110]) {
+    for (const t of [-12, 5, 10, 20]) {
+      const B = b * deg, T = t * deg, [beta, gamma] = pose(Math.sin(B) * Math.sin(T), -Math.sin(B) * Math.cos(T), -Math.cos(B));
+      assert.ok(Math.abs(leanOf(beta, gamma) - t) < 0.01, `a wheel turn of ${t}° held at ${b}°: ${leanOf(beta, gamma).toFixed(2)} (beta ${beta.toFixed(1)}, gamma ${gamma.toFixed(1)})`);
+    }
+  }
+  // held at 30° and tipped like a tray by 12°: 12° of lean (not the 10 of the sinking edge)
+  assert.ok(Math.abs(leanOf(30, 12) - 12) < 0.01, `a tray tip: ${leanOf(30, 12)}`);
 });
 
 test('rules: tilt — the hero runs the way the phone leans, a held key wins', () => {
@@ -274,12 +286,12 @@ test('rules: tilt — the hero runs the way the phone leans, a held key wins', (
   const x0 = g.hero.x;
   run(g, 0.3);   // (under half the field: further would read the wrong way round)
   const v = wrapDx(g.hero.x, x0) / 0.3;
-  assert.ok(v > 8 && v < 12, `${v.toFixed(1)} units a second: about a field a second, not the 22 of full speed`);
+  assert.ok(v > 12 && v < 16, `${v.toFixed(1)} units a second: a field in two thirds of a second, not the 22 of full speed`);
   g.hold(-1);
   const x1 = g.hero.x;
   run(g, 0.2);
   assert.ok(wrapDx(g.hero.x, x1) < -1);
-  assert.ok(TILT_REACH * 18 < 12);
+  assert.ok(TILT_REACH * 18 < 16);
 });
 
 test('world: clouds from 200 up, ice from 400 up, both on the sure path', () => {

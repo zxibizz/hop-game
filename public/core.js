@@ -61,7 +61,7 @@ export const MELT_T = 1.4;      // a cloud melts away this long after it is firs
 export const SLIP_V = 7;        // ice: the hero skids on along its way at up to this speed, dying away over SLIP_T
 export const SLIP_T = 0.35;
 export const SLIP_REACH = SLIP_V * SLIP_T;   // how far a skid carries the hero, at most
-export const TILT_REACH = 0.6;  // a phone tilted all the way: the hero runs at about 11 units/s (a field in under a
+export const TILT_REACH = 0.8;  // a phone tilted all the way: the hero runs at about 14 units/s (a field in two thirds of a
                                 // second; at 1.25 — full speed — it crossed the field in 0.4 s: "crazy" on an iPhone)
 
 export function rng(seed) {   // mulberry32
@@ -88,18 +88,22 @@ export const platX = (p, t) => (p.type === MOVE ? p.x0 + p.amp * Math.sin(p.ph +
 export const foeAt = (f, t) => [wrapX(f.x0 + SWAY * Math.sin(f.ph + t * 1.7)), f.y0 + 0.15 * Math.sin(f.ph * 2 + t * 2.3)];
 // how hard the world is at a height: 0 at the ground, towards 1 for ever
 export const ease = (y) => y / (y + 500);
-// How far the screen's right edge is below level, in degrees (left edge down: negative), for a phone at orientation
-// beta, gamma (DeviceOrientationEvent) with the screen turned by `angle` (0 upright, 90 or 270 on its side, 180 upside
-// down). Taken from the rotation matrix, not from gamma itself: past upright (beta beyond ±90°, a phone held up high or
-// leaning back) iOS — like the W3C formulas — gives the same pose with gamma of the other sign, so "right" read as left
-// (the owner's iPhone, 2026-11-27). R = Rz(alpha)·Rx(beta)·Ry(gamma): the device's right edge points down by
-// −R31 = cos(beta)·sin(gamma), its top edge up by R32 = sin(beta); both hold for either way of writing the same pose.
+// The lean of a phone to the side, in degrees (right: positive), from its orientation beta, gamma (DeviceOrientationEvent)
+// with the screen turned by `angle` (0 upright, 90 or 270 on its side, 180 upside down). From the direction of gravity
+// on the device, not from gamma itself: past upright (beta beyond ±90°) iOS — like the W3C formulas — writes the same pose
+// with gamma of the other sign, so "right" read as left (the owner's iPhone, 0.3.2). The angle is gravity's turn from
+// the screen's "down" toward its right edge, measured against whichever is larger — the screen's down or its depth: a
+// phone held up is turned like a wheel, one held flat is tipped like a tray, and either way a small turn counts in full
+// (0.3.3 took how far the right edge sank instead — a phone held up and turned 10° gave a few degrees: "super slow").
+// R = Rz(alpha)·Rx(beta)·Ry(gamma); gravity on the device is −(R31, R32, R33) = (cosβ·sinγ, −sinβ, −cosβ·cosγ), the
+// same for either way of writing a pose.
 export function leanOf(beta, gamma, angle = 0) {
   const r = Math.PI / 180, b = beta * r, g = gamma * r;
-  const right = Math.cos(b) * Math.sin(g), top = Math.sin(b);
+  const gx = Math.cos(b) * Math.sin(g), gy = -Math.sin(b), gz = -Math.cos(b) * Math.cos(g);
   const a = ((angle % 360) + 360) % 360;
-  const s = a === 90 ? top : a === 270 ? -top : a === 180 ? -right : right;
-  return Math.asin(clamp(s, -1, 1)) / r;
+  // gravity along the screen's right and its down
+  const [right, down] = a === 90 ? [-gy, gx] : a === 270 ? [gy, -gx] : a === 180 ? [-gx, gy] : [gx, -gy];
+  return Math.atan2(right, Math.max(Math.abs(down), Math.abs(gz))) / r;
 }
 // a platform's width now: a melting cloud shrinks to three quarters (view.js draws it so)
 export const widthOf = (p, t) => (p.type === MELT && p.meltAt !== undefined ? p.w * (1 - 0.25 * Math.min(1, (t - p.meltAt) / MELT_T)) : p.w);
